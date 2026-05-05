@@ -1,0 +1,284 @@
+/setup
+
+Options:
+
+* none (interactive chat setup only)
+
+Step prompts:
+
+* select general log channel (required)
+* select warn log channel (required)
+* select ad-warn log channel (required)
+* select ban-request log channel (required)
+* select blacklist-request log channel (required)
+* select network-ban-request log channel (required)
+* select partnership-request channel (required)
+* assign roles per command (loop for each command)
+* option: skip step (yes/no prompt per section)
+
+⸻
+
+⚠️ WARNING SYSTEM
+
+/warn
+
+Options:
+
+* user (required user mention)
+* reason (required string, max 500 chars)
+
+⸻
+
+/warns
+
+Options:
+
+* user (required user mention)
+
+⸻
+
+/warn-leaderboard
+
+Options:
+
+* none
+
+⸻
+
+/ad-warn
+
+Options:
+
+* user (required user mention)
+* reason (required string)
+
+⸻
+
+/remove-ad-warn
+
+Options:
+
+* user (required user mention)
+
+⸻
+
+🛠️ MODERATION SYSTEM
+
+/mute
+
+Options:
+
+* user (required user mention)
+* duration (required string or number like “10m”, “1h”, “1d”)
+* reason (required string)
+
+⸻
+
+/unmute
+
+Options:
+
+* user (required user mention)
+
+⸻
+
+/ban
+
+Options:
+
+* user (required user mention)
+* reason (required string)
+* delete_messages (optional boolean true/false)
+
+⸻
+
+/fire
+
+Options:
+
+* user (required user mention)
+* reason (required string)
+
+⸻
+
+/promote
+
+Options:
+
+* user (required user mention)
+* role (required role mention or role ID)
+
+⸻
+
+/demote-user
+
+Options:
+
+* user (required user mention)
+* role (required role mention or role ID)
+
+⸻
+
+🚨 STRIKE SYSTEM
+
+/strike
+
+Options:
+
+* user (required user mention)
+* reason (required string)
+* severity (optional number 1–3)
+
+⸻
+
+/strike-remove
+
+Options:
+
+* user (required user mention)
+* strike_id (optional number, default = last strike)
+
+⸻
+
+🚔 JAIL SYSTEM
+
+/jail
+
+Options:
+
+* user (required user mention)
+* reason (required string)
+* duration (optional string like 10m, 1h, 1d)
+
+⸻
+
+/unjail
+
+Options:
+
+* user (required user mention)
+
+⸻
+
+📩 REQUEST SYSTEM (ALL REQUIRE IMAGE)
+
+/ban-request
+
+Options:
+
+* user (required user mention)
+* reason (required string)
+* image (required attachment)
+* severity (optional string: low, medium, high)
+
+⸻
+
+/blacklist-request
+
+Options:
+
+* user (required user mention)
+* reason (required string)
+* image (required attachment)
+* permanent (optional boolean)
+
+⸻
+
+/network-ban-request
+
+Options:
+
+* user (required user mention)
+* reason (required string)
+* image (required attachment)
+* scope (optional string: server / network)
+
+⸻
+
+/partnership-request
+
+Options:
+
+* message (required string)
+* image (required attachment)
+* server_invite (optional string)
+
+⸻
+
+📊 UTILITY SYSTEM
+
+/messages
+
+Options:
+
+* user (optional user mention)
+* type (optional string: all / staff / mod)
+
+⸻
+
+/message-leaderboard
+
+Options:
+
+* type (optional string: daily / weekly / all-time)
+
+⸻
+
+/case-info
+
+Options:
+
+* case_id (required number or string like #0001)
+
+⸻
+
+/balance
+
+Options:
+
+* user (optional user mention)
+
+⸻
+
+/snipe
+
+Options:
+
+* channel (optional channel mention)
+
+⸻
+
+/current-breaks
+
+Options:
+
+* none
+
+⸻
+
+/reset-messages
+
+Options:
+
+* user (required user mention)
+
+⸻
+
+/reset-messages-all
+
+Options:
+
+* confirm (required boolean true/false)
+
+⸻
+
+⚙️ SYSTEM RULES (GLOBAL)
+
+Applies to ALL commands:
+
+* user option must always be validated (cannot be null)
+* role option must be validated before use
+* attachment must be validated for request commands
+* reason must never be empty
+* bot must NEVER crash on missing data
+* must fallback with safe replies instead of errors

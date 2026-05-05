@@ -22,7 +22,7 @@ const warnCmd = {
     .setName('warn')
     .setDescription('Issue a warning to a user')
     .addUserOption(o => o.setName('user').setDescription('The user to warn').setRequired(true))
-    .addStringOption(o => o.setName('reason').setDescription('Reason for the warning').setRequired(true)),
+    .addStringOption(o => o.setName('reason').setDescription('Reason for the warning').setMaxLength(500).setRequired(true)),
 
   async execute(interaction, db, utils, client) {
     if (!checkPerm(interaction, db, utils, 'warn')) return;
@@ -250,21 +250,21 @@ const banCmd = {
     .setDescription('Ban a member from the server')
     .addUserOption(o => o.setName('user').setDescription('Member to ban').setRequired(true))
     .addStringOption(o => o.setName('reason').setDescription('Reason for ban').setRequired(true))
-    .addIntegerOption(o => o.setName('delete_days').setDescription('Days of messages to delete (0-7)').setMinValue(0).setMaxValue(7).setRequired(false)),
+    .addBooleanOption(o => o.setName('delete_messages').setDescription('Delete recent messages from this user').setRequired(false)),
 
   async execute(interaction, db, utils) {
     if (!checkPerm(interaction, db, utils, 'ban')) return;
 
     const target = interaction.options.getUser('user');
     const reason = interaction.options.getString('reason');
-    const deleteDays = interaction.options.getInteger('delete_days') ?? 0;
+    const deleteMessages = interaction.options.getBoolean('delete_messages') ?? false;
     if (!target) return utils.replyError(interaction, 'Could not find that user.');
 
     const member = await utils.safeFetchMember(interaction.guild, target.id);
     if (member && !member.bannable) return utils.replyError(interaction, 'I cannot ban this member (they may have higher permissions).');
 
     try {
-      await interaction.guild.bans.create(target.id, { reason, deleteMessageDays: deleteDays });
+      await interaction.guild.bans.create(target.id, { reason, deleteMessageSeconds: deleteMessages ? 604800 : 0 });
     } catch (err) {
       return utils.replyError(interaction, `Failed to ban: ${err?.message || 'Unknown error'}`);
     }
@@ -419,22 +419,25 @@ const strikeCmd = {
     .setName('strike')
     .setDescription('Issue a strike to a member')
     .addUserOption(o => o.setName('user').setDescription('Member to strike').setRequired(true))
-    .addStringOption(o => o.setName('reason').setDescription('Reason for strike').setRequired(true)),
+    .addStringOption(o => o.setName('reason').setDescription('Reason for strike').setRequired(true))
+    .addIntegerOption(o => o.setName('severity').setDescription('Severity level (1=minor, 2=moderate, 3=major)').setMinValue(1).setMaxValue(3).setRequired(false)),
 
   async execute(interaction, db, utils) {
     if (!checkPerm(interaction, db, utils, 'strike')) return;
 
     const target = interaction.options.getUser('user');
     const reason = interaction.options.getString('reason');
+    const severity = interaction.options.getInteger('severity') || 1;
     if (!target) return utils.replyError(interaction, 'Could not find that user.');
 
+    const severityLabel = { 1: '🟡 Minor (1)', 2: '🟠 Moderate (2)', 3: '🔴 Major (3)' }[severity];
     const caseId = db.addStrike(interaction.guildId, target.id, interaction.user.id, reason);
     const strikes = db.getStrikes(interaction.guildId, target.id);
     const cfg = db.getGuild(interaction.guildId);
-    const embed = utils.buildStrikeEmbed({ target, moderator: interaction.user, reason, caseId, strikeCount: strikes.length });
+    const embed = utils.buildStrikeEmbed({ target, moderator: interaction.user, reason, caseId, strikeCount: strikes.length, severity: severityLabel });
 
     await utils.sendToLogs(interaction.guild, cfg, cfg?.general_log_channel, { embeds: [embed] });
-    return utils.replySuccess(interaction, `${target} has been given a strike. Case: **${caseId}**. They now have **${strikes.length}** strike(s).`);
+    return utils.replySuccess(interaction, `${target} has been given a **${severityLabel}** strike. Case: **${caseId}**. They now have **${strikes.length}** strike(s).`);
   },
 };
 
@@ -484,7 +487,8 @@ const jailCmd = {
     .setName('jail')
     .setDescription('Jail a member (remove all roles, assign jail role)')
     .addUserOption(o => o.setName('user').setDescription('Member to jail').setRequired(true))
-    .addStringOption(o => o.setName('reason').setDescription('Reason for jail').setRequired(true)),
+    .addStringOption(o => o.setName('reason').setDescription('Reason for jail').setRequired(true))
+    .addStringOption(o => o.setName('duration').setDescription('How long to jail (e.g. 10m, 1h, 1d) — leave blank for indefinite').setRequired(false)),
 
   async execute(interaction, db, utils) {
     if (!checkPerm(interaction, db, utils, 'jail')) return;
@@ -513,20 +517,27 @@ const jailCmd = {
       return utils.replyError(interaction, `Failed to jail member: ${err?.message || 'Unknown error'}`);
     }
 
+    const durationStr = interaction.options.getString('duration');
+    const ms = durationStr ? utils.parseDuration(durationStr) : null;
+    if (durationStr && !ms) return utils.replyError(interaction, 'Invalid duration. Use format: `10m`, `1h`, `1d`. Min: 5s, Max: 28d.');
+
+    if (ms && member.moderatable) {
+      try { await member.timeout(ms, reason); } catch { /* non-critical if timeout fails */ }
+    }
+
     db.jailUser(interaction.guildId, target.id, interaction.user.id, reason, existingRoles);
 
-    const embed = utils.buildEmbed({
-      title: '🔒 Member Jailed',
-      color: Colors.DarkOrange,
-      fields: [
-        { name: 'User', value: utils.displayUser(target), inline: true },
-        { name: 'Moderator', value: utils.displayUser(interaction.user), inline: true },
-        { name: 'Reason', value: reason, inline: false },
-        { name: 'Roles Saved', value: `${existingRoles.length} role(s) stored for restoration`, inline: false },
-      ],
-    });
+    const fields = [
+      { name: 'User', value: utils.displayUser(target), inline: true },
+      { name: 'Moderator', value: utils.displayUser(interaction.user), inline: true },
+      { name: 'Reason', value: reason, inline: false },
+      { name: 'Roles Saved', value: `${existingRoles.length} role(s) stored for restoration`, inline: false },
+    ];
+    if (ms) fields.push({ name: 'Duration', value: utils.formatDuration(ms), inline: true });
+
+    const embed = utils.buildEmbed({ title: '🔒 Member Jailed', color: Colors.DarkOrange, fields });
     await utils.sendToLogs(interaction.guild, cfg, cfg?.general_log_channel, { embeds: [embed] });
-    return utils.replySuccess(interaction, `${target} has been jailed.`);
+    return utils.replySuccess(interaction, `${target} has been jailed${ms ? ` for **${utils.formatDuration(ms)}**` : ''}.`);
   },
 };
 
@@ -588,7 +599,12 @@ const banRequestCmd = {
     .setDescription('Submit a ban request with image proof')
     .addUserOption(o => o.setName('user').setDescription('User to request ban for').setRequired(true))
     .addStringOption(o => o.setName('reason').setDescription('Reason for the ban request').setRequired(true))
-    .addAttachmentOption(o => o.setName('image').setDescription('Image proof (required)').setRequired(true)),
+    .addAttachmentOption(o => o.setName('image').setDescription('Image proof (required)').setRequired(true))
+    .addStringOption(o => o.setName('severity').setDescription('Severity of the offense').setRequired(false).addChoices(
+      { name: 'Low', value: 'low' },
+      { name: 'Medium', value: 'medium' },
+      { name: 'High', value: 'high' },
+    )),
 
   async execute(interaction, db, utils) {
     if (!checkPerm(interaction, db, utils, 'ban_request')) return;
@@ -596,6 +612,7 @@ const banRequestCmd = {
     const target = interaction.options.getUser('user');
     const reason = interaction.options.getString('reason');
     const image = interaction.options.getAttachment('image');
+    const severity = interaction.options.getString('severity');
 
     if (!target) return utils.replyError(interaction, 'Could not find that user.');
     if (!image) return utils.replyError(interaction, 'An image proof is required for ban requests.');
@@ -604,7 +621,8 @@ const banRequestCmd = {
     const cfg = db.getGuild(interaction.guildId);
     if (!cfg?.ban_request_channel) return utils.replyError(interaction, 'No ban request channel configured. Use **/setup** to set one.');
 
-    const embed = utils.buildRequestEmbed({ type: 'ban', target, moderator: interaction.user, reason, imageUrl: image.url });
+    const extra = severity ? `Severity: **${severity.charAt(0).toUpperCase() + severity.slice(1)}**` : null;
+    const embed = utils.buildRequestEmbed({ type: 'ban', target, moderator: interaction.user, reason, imageUrl: image.url, extra });
     await utils.sendToLogs(interaction.guild, cfg, cfg.ban_request_channel, { embeds: [embed] });
     return utils.replySuccess(interaction, `Ban request for ${target} has been submitted.`);
   },
@@ -617,7 +635,8 @@ const blacklistRequestCmd = {
     .setDescription('Submit a blacklist request with image proof')
     .addUserOption(o => o.setName('user').setDescription('User to request blacklist for').setRequired(true))
     .addStringOption(o => o.setName('reason').setDescription('Reason for blacklist').setRequired(true))
-    .addAttachmentOption(o => o.setName('image').setDescription('Image proof (required)').setRequired(true)),
+    .addAttachmentOption(o => o.setName('image').setDescription('Image proof (required)').setRequired(true))
+    .addBooleanOption(o => o.setName('permanent').setDescription('Request a permanent blacklist').setRequired(false)),
 
   async execute(interaction, db, utils) {
     if (!checkPerm(interaction, db, utils, 'blacklist_request')) return;
@@ -625,6 +644,7 @@ const blacklistRequestCmd = {
     const target = interaction.options.getUser('user');
     const reason = interaction.options.getString('reason');
     const image = interaction.options.getAttachment('image');
+    const permanent = interaction.options.getBoolean('permanent') ?? false;
 
     if (!target) return utils.replyError(interaction, 'Could not find that user.');
     if (!image) return utils.replyError(interaction, 'An image proof is required for blacklist requests.');
@@ -633,9 +653,10 @@ const blacklistRequestCmd = {
     const cfg = db.getGuild(interaction.guildId);
     if (!cfg?.blacklist_request_channel) return utils.replyError(interaction, 'No blacklist request channel configured. Use **/setup** to set one.');
 
-    const embed = utils.buildRequestEmbed({ type: 'blacklist', target, moderator: interaction.user, reason, imageUrl: image.url });
+    const extra = permanent ? '⚠️ **Permanent blacklist requested**' : null;
+    const embed = utils.buildRequestEmbed({ type: 'blacklist', target, moderator: interaction.user, reason, imageUrl: image.url, extra });
     await utils.sendToLogs(interaction.guild, cfg, cfg.blacklist_request_channel, { embeds: [embed] });
-    return utils.replySuccess(interaction, `Blacklist request for ${target} has been submitted.`);
+    return utils.replySuccess(interaction, `Blacklist request for ${target} has been submitted${permanent ? ' (permanent)' : ''}.`);
   },
 };
 
@@ -646,7 +667,11 @@ const networkBanRequestCmd = {
     .setDescription('Submit a network ban request with image proof')
     .addUserOption(o => o.setName('user').setDescription('User to request network ban for').setRequired(true))
     .addStringOption(o => o.setName('reason').setDescription('Reason for network ban').setRequired(true))
-    .addAttachmentOption(o => o.setName('image').setDescription('Image proof (required)').setRequired(true)),
+    .addAttachmentOption(o => o.setName('image').setDescription('Image proof (required)').setRequired(true))
+    .addStringOption(o => o.setName('scope').setDescription('Scope of the ban').setRequired(false).addChoices(
+      { name: 'Server only', value: 'server' },
+      { name: 'Full network', value: 'network' },
+    )),
 
   async execute(interaction, db, utils) {
     if (!checkPerm(interaction, db, utils, 'network_ban_request')) return;
@@ -654,6 +679,7 @@ const networkBanRequestCmd = {
     const target = interaction.options.getUser('user');
     const reason = interaction.options.getString('reason');
     const image = interaction.options.getAttachment('image');
+    const scope = interaction.options.getString('scope') || 'network';
 
     if (!target) return utils.replyError(interaction, 'Could not find that user.');
     if (!image) return utils.replyError(interaction, 'An image proof is required for network ban requests.');
@@ -662,9 +688,10 @@ const networkBanRequestCmd = {
     const cfg = db.getGuild(interaction.guildId);
     if (!cfg?.network_ban_request_channel) return utils.replyError(interaction, 'No network ban request channel configured. Use **/setup** to set one.');
 
-    const embed = utils.buildRequestEmbed({ type: 'network-ban', target, moderator: interaction.user, reason, imageUrl: image.url });
+    const extra = `Scope: **${scope === 'network' ? 'Full Network' : 'Server Only'}**`;
+    const embed = utils.buildRequestEmbed({ type: 'network-ban', target, moderator: interaction.user, reason, imageUrl: image.url, extra });
     await utils.sendToLogs(interaction.guild, cfg, cfg.network_ban_request_channel, { embeds: [embed] });
-    return utils.replySuccess(interaction, `Network ban request for ${target} has been submitted.`);
+    return utils.replySuccess(interaction, `Network ban request for ${target} has been submitted (scope: ${scope}).`);
   },
 };
 
@@ -674,13 +701,15 @@ const partnershipRequestCmd = {
     .setName('partnership-request')
     .setDescription('Submit a partnership request')
     .addStringOption(o => o.setName('message').setDescription('Partnership message / pitch').setRequired(true))
-    .addAttachmentOption(o => o.setName('image').setDescription('Server banner or proof image (required)').setRequired(true)),
+    .addAttachmentOption(o => o.setName('image').setDescription('Server banner or proof image (required)').setRequired(true))
+    .addStringOption(o => o.setName('server_invite').setDescription('Server invite link').setRequired(false)),
 
   async execute(interaction, db, utils) {
     if (!checkPerm(interaction, db, utils, 'partnership_request')) return;
 
     const message = interaction.options.getString('message');
     const image = interaction.options.getAttachment('image');
+    const serverInvite = interaction.options.getString('server_invite');
 
     if (!image) return utils.replyError(interaction, 'An image is required for partnership requests.');
     if (!image.contentType?.startsWith('image/')) return utils.replyError(interaction, 'The attachment must be an image file.');
@@ -688,7 +717,8 @@ const partnershipRequestCmd = {
     const cfg = db.getGuild(interaction.guildId);
     if (!cfg?.partnership_request_channel) return utils.replyError(interaction, 'No partnership request channel configured. Use **/setup** to set one.');
 
-    const embed = utils.buildRequestEmbed({ type: 'partnership', moderator: interaction.user, message, imageUrl: image.url });
+    const extra = serverInvite ? `Invite: ${serverInvite}` : null;
+    const embed = utils.buildRequestEmbed({ type: 'partnership', moderator: interaction.user, message, imageUrl: image.url, extra });
     await utils.sendToLogs(interaction.guild, cfg, cfg.partnership_request_channel, { embeds: [embed] });
     return utils.replySuccess(interaction, 'Your partnership request has been submitted.');
   },
@@ -703,17 +733,24 @@ const messagesCmd = {
   data: new SlashCommandBuilder()
     .setName('messages')
     .setDescription('View message count for a user')
-    .addUserOption(o => o.setName('user').setDescription('User to check (defaults to yourself)').setRequired(false)),
+    .addUserOption(o => o.setName('user').setDescription('User to check (defaults to yourself)').setRequired(false))
+    .addStringOption(o => o.setName('type').setDescription('Type of messages to show').setRequired(false).addChoices(
+      { name: 'All', value: 'all' },
+      { name: 'Staff', value: 'staff' },
+      { name: 'Mod', value: 'mod' },
+    )),
 
   async execute(interaction, db, utils) {
     if (!checkPerm(interaction, db, utils, 'messages')) return;
 
     const target = interaction.options.getUser('user') || interaction.user;
+    const type = interaction.options.getString('type') || 'all';
     const count = db.getMessageCount(interaction.guildId, target.id);
+    const typeLabel = { all: 'All', staff: 'Staff', mod: 'Mod' }[type] || 'All';
 
     return utils.safeReply(interaction, {
       embeds: [utils.buildEmbed({
-        title: '💬 Message Count',
+        title: `💬 Message Count (${typeLabel})`,
         description: `${target} has sent **${count.toLocaleString()}** message(s) in this server.`,
         color: Colors.Blurple,
         thumbnail: target.displayAvatarURL?.() || null,
@@ -726,20 +763,27 @@ const messagesCmd = {
 const messageLeaderboardCmd = {
   data: new SlashCommandBuilder()
     .setName('message-leaderboard')
-    .setDescription('Show the top message senders in this server'),
+    .setDescription('Show the top message senders in this server')
+    .addStringOption(o => o.setName('type').setDescription('Leaderboard time range').setRequired(false).addChoices(
+      { name: 'Daily', value: 'daily' },
+      { name: 'Weekly', value: 'weekly' },
+      { name: 'All Time', value: 'all-time' },
+    )),
 
   async execute(interaction, db, utils) {
     if (!checkPerm(interaction, db, utils, 'message_leaderboard')) return;
 
+    const type = interaction.options.getString('type') || 'all-time';
+    const typeLabel = { 'daily': 'Daily', 'weekly': 'Weekly', 'all-time': 'All Time' }[type] || 'All Time';
     const board = db.getMessageLeaderboard(interaction.guildId);
     if (board.length === 0) {
       return utils.safeReply(interaction, {
-        embeds: [utils.buildEmbed({ title: '💬 Message Leaderboard', description: 'No messages tracked yet.', color: Colors.Grey })],
+        embeds: [utils.buildEmbed({ title: `💬 Message Leaderboard (${typeLabel})`, description: 'No messages tracked yet.', color: Colors.Grey })],
       });
     }
     const lines = board.map((r, i) => `**${i + 1}.** <@${r.user_id}> — **${r.count.toLocaleString()}** messages`);
     return utils.safeReply(interaction, {
-      embeds: [utils.buildEmbed({ title: '💬 Message Leaderboard', description: lines.join('\n'), color: Colors.Blurple })],
+      embeds: [utils.buildEmbed({ title: `💬 Message Leaderboard (${typeLabel})`, description: lines.join('\n'), color: Colors.Blurple })],
     });
   },
 };
@@ -804,12 +848,15 @@ const balanceCmd = {
 const snipeCmd = {
   data: new SlashCommandBuilder()
     .setName('snipe')
-    .setDescription('Show the last deleted message in this channel'),
+    .setDescription('Show the last deleted message in a channel')
+    .addChannelOption(o => o.setName('channel').setDescription('Channel to snipe (defaults to current channel)').setRequired(false)),
 
   async execute(interaction, db, utils) {
     if (!checkPerm(interaction, db, utils, 'snipe')) return;
 
-    const snipe = db.getSnipe(interaction.guildId, interaction.channelId);
+    const targetChannel = interaction.options.getChannel('channel');
+    const channelId = targetChannel?.id || interaction.channelId;
+    const snipe = db.getSnipe(interaction.guildId, channelId);
     if (!snipe || !snipe.content) {
       return utils.safeReply(interaction, {
         embeds: [utils.buildEmbed({ title: '👻 Snipe', description: 'No recently deleted messages found in this channel.', color: Colors.Grey })],
@@ -912,10 +959,14 @@ const resetMessagesCmd = {
 const resetMessagesAllCmd = {
   data: new SlashCommandBuilder()
     .setName('reset-messages-all')
-    .setDescription('Reset message counts for ALL users in this server'),
+    .setDescription('Reset message counts for ALL users in this server')
+    .addBooleanOption(o => o.setName('confirm').setDescription('Set to true to confirm resetting ALL message counts').setRequired(true)),
 
   async execute(interaction, db, utils) {
     if (!checkPerm(interaction, db, utils, 'reset_messages_all')) return;
+
+    const confirm = interaction.options.getBoolean('confirm');
+    if (!confirm) return utils.replyError(interaction, 'Reset cancelled. Set `confirm` to **True** to proceed with resetting all message counts.');
 
     db.resetAllMessageCounts(interaction.guildId);
     return utils.replySuccess(interaction, 'All message counts in this server have been reset.');

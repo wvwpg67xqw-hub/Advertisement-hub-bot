@@ -147,22 +147,24 @@ function buildAdWarnEmbed({ target, moderator, reason, caseId }) {
   });
 }
 
-function buildStrikeEmbed({ target, moderator, reason, caseId, strikeCount }) {
+function buildStrikeEmbed({ target, moderator, reason, caseId, strikeCount, severity }) {
+  const fields = [
+    { name: 'User', value: displayUser(target), inline: true },
+    { name: 'Moderator', value: displayUser(moderator), inline: true },
+    { name: 'Reason', value: reason || 'No reason provided', inline: false },
+    { name: 'Case ID', value: String(caseId || 'N/A'), inline: true },
+    { name: 'Total Strikes', value: String(strikeCount ?? 0), inline: true },
+  ];
+  if (severity) fields.push({ name: 'Severity', value: severity, inline: true });
   return buildEmbed({
     title: '⚡ Strike Issued',
     color: Colors.Red,
-    fields: [
-      { name: 'User', value: displayUser(target), inline: true },
-      { name: 'Moderator', value: displayUser(moderator), inline: true },
-      { name: 'Reason', value: reason || 'No reason provided', inline: false },
-      { name: 'Case ID', value: String(caseId || 'N/A'), inline: true },
-      { name: 'Total Strikes', value: String(strikeCount ?? 0), inline: true },
-    ],
+    fields,
     footer: `Case ID: ${caseId || 'N/A'}`,
   });
 }
 
-function buildRequestEmbed({ type, target, moderator, reason, imageUrl, message }) {
+function buildRequestEmbed({ type, target, moderator, reason, imageUrl, message, extra }) {
   const configs = {
     ban: { title: '🔨 Ban Request', color: Colors.Red },
     blacklist: { title: '🚫 Blacklist Request', color: Colors.DarkRed },
@@ -175,6 +177,7 @@ function buildRequestEmbed({ type, target, moderator, reason, imageUrl, message 
   if (moderator) fields.push({ name: 'Requested By', value: displayUser(moderator), inline: true });
   if (reason) fields.push({ name: 'Reason', value: reason, inline: false });
   if (message) fields.push({ name: 'Message', value: message, inline: false });
+  if (extra) fields.push({ name: 'Details', value: extra, inline: false });
   return buildEmbed({ title: cfg.title, color: cfg.color, fields, image: imageUrl || null });
 }
 
