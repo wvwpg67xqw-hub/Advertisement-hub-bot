@@ -200,6 +200,13 @@ function removeAdWarn(caseId, guildId) {
   return db.prepare('DELETE FROM ad_warns WHERE case_id = ? AND guild_id = ?').run(caseId, guildId).changes > 0;
 }
 
+function removeLatestAdWarn(guildId, userId) {
+  const row = db.prepare('SELECT case_id FROM ad_warns WHERE guild_id = ? AND user_id = ? ORDER BY timestamp DESC LIMIT 1').get(guildId, userId);
+  if (!row) return null;
+  db.prepare('DELETE FROM ad_warns WHERE case_id = ?').run(row.case_id);
+  return row.case_id;
+}
+
 // ── Strikes ────────────────────────────────────────────────────────────────
 function addStrike(guildId, userId, moderatorId, reason) {
   const caseId = generateCaseId();
@@ -213,6 +220,13 @@ function getStrikes(guildId, userId) {
 
 function removeStrike(caseId, guildId) {
   return db.prepare('DELETE FROM strikes WHERE case_id = ? AND guild_id = ?').run(caseId, guildId).changes > 0;
+}
+
+function removeLatestStrike(guildId, userId) {
+  const row = db.prepare('SELECT case_id FROM strikes WHERE guild_id = ? AND user_id = ? ORDER BY timestamp DESC LIMIT 1').get(guildId, userId);
+  if (!row) return null;
+  db.prepare('DELETE FROM strikes WHERE case_id = ?').run(row.case_id);
+  return row.case_id;
 }
 
 // ── Case info ──────────────────────────────────────────────────────────────
@@ -302,9 +316,11 @@ module.exports = {
   addAdWarn,
   getAdWarns,
   removeAdWarn,
+  removeLatestAdWarn,
   addStrike,
   getStrikes,
   removeStrike,
+  removeLatestStrike,
   getCaseInfo,
   jailUser,
   getJailedUser,

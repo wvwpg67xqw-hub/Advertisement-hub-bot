@@ -130,27 +130,30 @@ const adWarnCmd = {
 const removeAdWarnCmd = {
   data: new SlashCommandBuilder()
     .setName('remove-ad-warn')
-    .setDescription('Remove an advertisement warning by case ID')
-    .addStringOption(o => o.setName('case_id').setDescription('The case ID of the ad warning to remove').setRequired(true)),
+    .setDescription('Remove the most recent advertisement warning from a user')
+    .addUserOption(o => o.setName('user').setDescription('The user to remove the ad warning from').setRequired(true)),
 
   async execute(interaction, db, utils) {
     if (!checkPerm(interaction, db, utils, 'remove_ad_warn')) return;
 
-    const caseId = interaction.options.getString('case_id');
-    const removed = db.removeAdWarn(caseId, interaction.guildId);
-    if (!removed) return utils.replyError(interaction, `No ad warning found with case ID **${caseId}**.`);
+    const target = interaction.options.getUser('user');
+    if (!target) return utils.replyError(interaction, 'Could not find that user.');
+
+    const caseId = db.removeLatestAdWarn(interaction.guildId, target.id);
+    if (!caseId) return utils.replyError(interaction, `${target} has no advertisement warnings to remove.`);
 
     const cfg = db.getGuild(interaction.guildId);
     const embed = utils.buildEmbed({
       title: '📢 Ad Warning Removed',
       color: Colors.Grey,
       fields: [
+        { name: 'User', value: utils.displayUser(target), inline: true },
         { name: 'Case ID', value: caseId, inline: true },
         { name: 'Removed By', value: utils.displayUser(interaction.user), inline: true },
       ],
     });
     await utils.sendToLogs(interaction.guild, cfg, cfg?.ad_warn_log_channel, { embeds: [embed] });
-    return utils.replySuccess(interaction, `Ad warning **${caseId}** has been removed.`);
+    return utils.replySuccess(interaction, `Most recent ad warning (**${caseId}**) removed from ${target}.`);
   },
 };
 
@@ -439,27 +442,39 @@ const strikeCmd = {
 const strikeRemoveCmd = {
   data: new SlashCommandBuilder()
     .setName('strike-remove')
-    .setDescription('Remove a strike by case ID')
-    .addStringOption(o => o.setName('case_id').setDescription('Case ID of the strike to remove').setRequired(true)),
+    .setDescription('Remove a strike from a user (by case ID or removes the latest)')
+    .addUserOption(o => o.setName('user').setDescription('The user to remove a strike from').setRequired(true))
+    .addStringOption(o => o.setName('case_id').setDescription('Specific case ID to remove (leave blank to remove latest)').setRequired(false)),
 
   async execute(interaction, db, utils) {
     if (!checkPerm(interaction, db, utils, 'strike_remove')) return;
 
+    const target = interaction.options.getUser('user');
     const caseId = interaction.options.getString('case_id');
-    const removed = db.removeStrike(caseId, interaction.guildId);
-    if (!removed) return utils.replyError(interaction, `No strike found with case ID **${caseId}**.`);
+    if (!target) return utils.replyError(interaction, 'Could not find that user.');
+
+    let removedCaseId;
+    if (caseId) {
+      const removed = db.removeStrike(caseId, interaction.guildId);
+      if (!removed) return utils.replyError(interaction, `No strike found with case ID **${caseId}** for this server.`);
+      removedCaseId = caseId;
+    } else {
+      removedCaseId = db.removeLatestStrike(interaction.guildId, target.id);
+      if (!removedCaseId) return utils.replyError(interaction, `${target} has no strikes to remove.`);
+    }
 
     const cfg = db.getGuild(interaction.guildId);
     const embed = utils.buildEmbed({
       title: '⚡ Strike Removed',
       color: Colors.Grey,
       fields: [
-        { name: 'Case ID', value: caseId, inline: true },
+        { name: 'User', value: utils.displayUser(target), inline: true },
+        { name: 'Case ID', value: removedCaseId, inline: true },
         { name: 'Removed By', value: utils.displayUser(interaction.user), inline: true },
       ],
     });
     await utils.sendToLogs(interaction.guild, cfg, cfg?.general_log_channel, { embeds: [embed] });
-    return utils.replySuccess(interaction, `Strike **${caseId}** has been removed.`);
+    return utils.replySuccess(interaction, `Strike **${removedCaseId}** removed from ${target}.`);
   },
 };
 

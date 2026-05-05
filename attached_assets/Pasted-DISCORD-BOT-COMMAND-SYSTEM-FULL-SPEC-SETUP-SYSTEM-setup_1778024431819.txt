@@ -1,0 +1,420 @@
+DISCORD BOT COMMAND SYSTEM (FULL SPEC)
+
+SETUP SYSTEM (/setup)
+
+Purpose:
+Configures the entire server system.
+
+What it does:
+
+* Saves all log channels for the server
+* Sets role permissions for every command
+* Stores everything in database (per server)
+
+Setup steps:
+
+1. General log channel
+    Stores all bot actions (warns, bans, requests, etc.)
+2. Warn log channel
+    Stores only warning actions
+3. Ad-warn log channel
+    Stores advertisement warnings only
+4. Ban request log channel
+    Stores ban request submissions
+5. Blacklist request log channel
+    Stores blacklist requests
+6. Network ban request log channel
+    Stores global/network ban requests
+7. Partnership request channel
+    Stores partnership applications
+
+Role system setup:
+For each command, the bot asks:
+“What roles can use this command?”
+
+It stores:
+
+* command name
+* allowed role IDs
+
+Example:
+warn → Moderator role
+ban → Admin role
+strike → Management role
+
+⸻
+
+WARNING SYSTEM
+
+/warn
+
+Options:
+
+* user (required)
+* reason (required)
+
+What it does:
+
+* Adds warning to database
+* Logs moderator who issued it
+* Saves timestamp
+* Sends log to:
+    * general log channel
+    * warn log channel
+
+⸻
+
+/warns
+
+Options:
+
+* user (required)
+
+What it does:
+
+* Shows all warnings for that user
+* Includes:
+    * reason
+    * moderator
+    * date
+
+⸻
+
+/warn-leaderboard
+
+No options
+
+What it does:
+
+* Shows top users with most warnings
+* Ranked from highest to lowest
+
+⸻
+
+/ad-warn
+
+Options:
+
+* user
+* reason
+
+What it does:
+
+* Issues advertisement warning
+* Logs to:
+    * ad-warn channel
+    * general log
+
+⸻
+
+/remove-ad-warn
+
+Options:
+
+* user
+
+What it does:
+
+* Removes advertisement warning from user
+
+⸻
+
+MODERATION SYSTEM
+
+/mute
+
+Options:
+
+* user
+* duration
+* reason
+
+What it does:
+
+* Times out user
+* Prevents sending messages
+
+⸻
+
+/unmute
+
+Options:
+
+* user
+
+What it does:
+
+* Removes timeout from user
+
+⸻
+
+/ban
+
+Options:
+
+* user
+* reason
+
+What it does:
+
+* Bans user from server
+* Logs action
+
+⸻
+
+/fire
+
+Options:
+
+* user
+* reason
+
+What it does:
+
+* Removes staff member role
+* Logs termination
+
+⸻
+
+/promote
+
+Options:
+
+* user
+* role
+
+What it does:
+
+* Adds higher staff role
+
+⸻
+
+/demote-user
+
+Options:
+
+* user
+* role
+
+What it does:
+
+* Removes staff role
+
+⸻
+
+STRIKE SYSTEM
+
+/strike
+
+Options:
+
+* user
+* reason
+
+What it does:
+
+* Adds strike to user
+* Stored in database
+* Used for staff discipline
+
+⸻
+
+/strike-remove
+
+Options:
+
+* user
+* strike ID or latest
+
+What it does:
+
+* Removes a strike
+
+⸻
+
+JAIL SYSTEM
+
+/jail
+
+Options:
+
+* user
+* reason
+
+What it does:
+
+* Removes all roles
+* Assigns jail role
+* Stores previous roles
+
+⸻
+
+/unjail
+
+Options:
+
+* user
+
+What it does:
+
+* Restores original roles
+* Removes jail role
+
+⸻
+
+REQUEST SYSTEM (ALL REQUIRE IMAGE PROOF)
+
+IMPORTANT:
+Every request MUST include an image attachment.
+
+⸻
+
+/ban-request
+
+Options:
+
+* user
+* reason
+* image (required)
+
+What it does:
+
+* Sends ban request to staff
+* Logs image proof
+* Sends to ban request channel
+
+⸻
+
+/blacklist-request
+
+Options:
+
+* user
+* reason
+* image (required)
+
+What it does:
+
+* Requests user/server blacklist
+* Sends proof to staff
+
+⸻
+
+/network-ban-request
+
+Options:
+
+* user
+* reason
+* image (required)
+
+What it does:
+
+* Requests network-wide ban
+* High-level moderation action
+
+⸻
+
+/partnership-request
+
+Options:
+
+* message
+* image (required)
+
+What it does:
+
+* Sends partnership application
+* Sent to partnership team channel
+
+⸻
+
+UTILITY SYSTEM
+
+/messages
+
+What it does:
+
+* Shows staff activity logs or message tracking
+
+⸻
+
+/message-leaderboard
+
+What it does:
+
+* Shows most active staff members
+
+⸻
+
+/case-info
+
+Options:
+
+* case ID
+
+What it does:
+
+* Shows full moderation case details
+
+⸻
+
+/balance
+
+Options:
+
+* user (optional)
+
+What it does:
+
+* Shows economy balance
+
+⸻
+
+/snipe
+
+What it does:
+
+* Shows last deleted message
+* Includes user and content
+
+⸻
+
+/current-breaks
+
+What it does:
+
+* Shows staff currently on break
+
+⸻
+
+/reset-messages
+
+Options:
+
+* user
+
+What it does:
+
+* Resets message count
+
+⸻
+
+/reset-messages-all
+
+What it does:
+
+* Resets all message counts
+
+⸻
+
+SYSTEM RULES
+
+* Must never crash on missing user/role/channel
+* Must validate all inputs before using them
+* Must use database (SQLite recommended)
+* Must support per-server configuration
+* Must use role-based permissions per command
+* Must always send logs to:
+    * general log
+    * specific log if configured
