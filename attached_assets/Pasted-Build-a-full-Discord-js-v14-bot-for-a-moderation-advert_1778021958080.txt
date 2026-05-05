@@ -1,0 +1,188 @@
+Build a full Discord.js v14 bot for a moderation + advertisement + staff network system.
+
+The bot must be production-ready, stable, and use SQLite (better-sqlite3) for all data storage.
+
+━━━━━━━━━━━━━━━━━━━━
+CORE REQUIREMENTS
+━━━━━━━━━━━━━━━━━━━━
+
+- Discord.js v14 only
+- Slash commands only
+- Express health server on port 3000 (Replit ready)
+- Uses environment variables:
+  - TOKEN
+  - CLIENT_ID
+- Must NEVER crash on undefined values
+- Must validate all user inputs safely
+- Must handle missing users/roles/channels safely
+
+━━━━━━━━━━━━━━━━━━━━
+DATABASE (SQLite)
+━━━━━━━━━━━━━━━━━━━━
+
+Must store:
+- guild configurations (setup data)
+- log channels
+- role-per-command permissions
+- warn system (full history)
+- strike system
+- message logs (optional)
+- blacklist data (optional)
+
+Tables required:
+- guilds
+- warns
+- strikes
+
+━━━━━━━━━━━━━━━━━━━━
+SETUP SYSTEM (VERY IMPORTANT)
+━━━━━━━━━━━━━━━━━━━━
+
+- /setup must be in a separate file (setup.js)
+- Only allowed role: 1495222842365710388
+- Setup must configure per server:
+  - general log channel
+  - warn log channel
+  - ad-warn log channel
+  - ban request log channel
+  - blacklist request log channel
+  - network ban request log channel
+  - partnership request channel
+- Must also configure role-per-command system
+- Must allow skipping questions
+- Must save everything to SQLite database
+
+━━━━━━━━━━━━━━━━━━━━
+LOGGING SYSTEM
+━━━━━━━━━━━━━━━━━━━━
+
+Must ALWAYS send logs to:
+
+1. GENERAL LOG (always required)
+2. SPECIFIC LOG (if set)
+
+Log categories:
+- warn logs
+- ad-warn logs
+- ban requests (with image proof required)
+- blacklist requests (image required)
+- network ban requests (image required)
+- partnership requests (image required)
+- moderation actions (mute, ban, strike, jail)
+
+━━━━━━━━━━━━━━━━━━━━
+PERMISSION SYSTEM
+━━━━━━━━━━━━━━━━━━━━
+
+- Each command is assigned roles via /setup
+- Only allowed roles can execute commands
+- Must check permissions BEFORE running commands
+- Must not crash if permission is missing
+
+━━━━━━━━━━━━━━━━━━━━
+MODERATION COMMANDS
+━━━━━━━━━━━━━━━━━━━━
+
+Include ALL:
+
+- /warn (user, reason)
+- /warns (user history)
+- /warn-leaderboard
+- /ad-warn
+- /remove-ad-warn
+
+- /mute
+- /unmute
+- /ban
+- /fire
+- /promote
+- /demote-user
+
+- /strike
+- /strike-remove
+
+- /jail
+- /unjail
+
+━━━━━━━━━━━━━━━━━━━━
+REQUEST SYSTEM (MUST REQUIRE IMAGE UPLOAD)
+━━━━━━━━━━━━━━━━━━━━
+
+- /ban-request (user, reason, image required)
+- /blacklist-request (user, reason, image required)
+- /network-ban-request (user, reason, image required)
+- /partnership-request (message, image required)
+
+Must:
+- reject if image missing
+- send to correct log channel
+- include user + reason + moderator info
+
+━━━━━━━━━━━━━━━━━━━━
+UTILITY COMMANDS
+━━━━━━━━━━━━━━━━━━━━
+
+- /setup-status
+- /setup-edit
+- /messages (view logs)
+- /message-leaderboard
+- /case-info
+- /balance
+- /snipe
+- /current-breaks
+- /reset-messages
+- /reset-messages-all
+
+━━━━━━━━━━━━━━━━━━━━
+WARNING SYSTEM
+━━━━━━━━━━━━━━━━━━━━
+
+- store warns in SQLite
+- include:
+  - user ID
+  - guild ID
+  - moderator ID
+  - reason
+  - timestamp
+
+Commands:
+- /warn
+- /warns
+- /warn-leaderboard
+
+━━━━━━━━━━━━━━━━━━━━
+ERROR HANDLING RULES
+━━━━━━━━━━━━━━━━━━━━
+
+- NEVER allow:
+  "Cannot read property 'tag' of null"
+- Always validate:
+  - user exists
+  - role exists
+  - channel exists
+  - attachment exists
+- If missing, reply with safe error message instead of crashing
+
+━━━━━━━━━━━━━━━━━━━━
+STRUCTURE OUTPUT
+━━━━━━━━━━━━━━━━━━━━
+
+Generate full project with:
+
+- index.js (main bot + handler + logs + register)
+- setup.js (setup system only)
+- commands.js (all slash commands)
+- database.js (SQLite system)
+- utils.js (helpers)
+
+━━━━━━━━━━━━━━━━━━━━
+QUALITY REQUIREMENTS
+━━━━━━━━━━━━━━━━━━━━
+
+- Clean modular architecture
+- No missing .setDescription()
+- No undefined slash command fields
+- No duplicate or broken commands
+- Fully working Replit project
+- Scalable for large Discord networks
+- Professional moderation system design
