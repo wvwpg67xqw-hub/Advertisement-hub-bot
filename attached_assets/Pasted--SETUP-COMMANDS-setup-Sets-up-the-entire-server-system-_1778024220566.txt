@@ -1,0 +1,286 @@
+⚙️ SETUP COMMANDS
+
+/setup
+
+Sets up the entire server system:
+
+* chooses log channels (general + specific logs)
+* assigns which roles can use which commands
+* saves everything to the database
+
+👉 This is the “first-run configuration” command.
+
+⸻
+
+/setup-status
+
+Shows current server configuration:
+
+* log channels
+* roles per command
+* system status (working/missing)
+
+⸻
+
+/setup-edit
+
+Lets staff edit one part of setup:
+
+* change a log channel
+* update a role permission
+* fix incorrect config without redoing full setup
+
+⸻
+
+⚠️ WARN SYSTEM
+
+/warn
+
+Gives a warning to a user:
+
+* stores reason in database
+* logs to warn channel + general logs
+* tracks moderator who issued it
+
+⸻
+
+/warns
+
+Shows warning history for a user:
+
+* all previous warns
+* reasons
+* timestamps (if enabled)
+
+⸻
+
+/warn-leaderboard
+
+Shows top users with most warns:
+
+* helps identify problematic users or repeat offenders
+
+⸻
+
+/ad-warn
+
+Issues a warning for advertising behavior:
+
+* logs specifically in ad-warn channel
+* also sends to general logs
+* used for spam/self-promo control
+
+⸻
+
+/remove-ad-warn
+
+Removes an ad warning from a user:
+
+* used by moderation teams after review or appeal
+
+⸻
+
+🛠️ MODERATION COMMANDS
+
+/mute
+
+Timeouts a user:
+
+* prevents messaging for a set duration
+* logs action
+
+⸻
+
+/unmute
+
+Removes timeout from a user:
+
+* restores chat permissions
+
+⸻
+
+/ban
+
+Bans a user from the server:
+
+* logs reason
+* recorded in moderation logs
+
+⸻
+
+/fire
+
+Removes a staff member:
+
+* used for staff management
+* logs disciplinary action
+
+⸻
+
+/promote
+
+Promotes a user in staff hierarchy:
+
+* adds higher role
+* logs promotion
+
+⸻
+
+/demote-user
+
+Demotes a staff member:
+
+* removes higher role
+* logs demotion
+
+⸻
+
+🚨 STRIKE SYSTEM
+
+/strike
+
+Gives a formal strike to a user:
+
+* stored in database
+* used for staff discipline or moderation tracking
+
+⸻
+
+/strike-remove
+
+Removes a strike from a user:
+
+* used for appeals or corrections
+
+⸻
+
+🚔 JAIL SYSTEM
+
+/jail
+
+Jails a user:
+
+* removes normal roles
+* assigns jail role
+* restricts activity
+
+⸻
+
+/unjail
+
+Restores user:
+
+* removes jail role
+* returns previous roles
+
+⸻
+
+📩 REQUEST SYSTEM (IMPORTANT)
+
+All of these require:
+
+* user info
+* reason
+* image proof (required)
+
+⸻
+
+/ban-request
+
+Requests a ban review:
+
+* sent to staff for approval
+* includes evidence image
+
+⸻
+
+/blacklist-request
+
+Requests server/user blacklist:
+
+* used for serious violations
+* requires proof
+
+⸻
+
+/network-ban-request
+
+Requests a ban across network servers:
+
+* high-level moderation action
+* requires evidence
+
+⸻
+
+/partnership-request
+
+Submits a partnership request:
+
+* message + image proof
+* sent to partnership team channel
+
+⸻
+
+🧾 UTILITY COMMANDS
+
+/messages
+
+Shows stored message logs or staff logs:
+
+* used for auditing activity
+
+⸻
+
+/message-leaderboard
+
+Shows top staff by activity/messages:
+
+* tracks engagement or moderation activity
+
+⸻
+
+/case-info
+
+Shows details of a moderation case:
+
+* who did what
+* when
+* reason
+
+⸻
+
+/balance
+
+Shows user balance:
+
+* if economy system is enabled
+
+⸻
+
+/snipe
+
+Shows recently deleted messages:
+
+* used for moderation review
+
+⸻
+
+/current-breaks
+
+Shows staff currently on break:
+
+* useful for management tracking
+
+⸻
+
+/reset-messages
+
+Resets message count for a staff member
+
+⸻
+
+/reset-messages-all
+
+Resets ALL staff message counts:
+
+* admin-only cleanup tool
