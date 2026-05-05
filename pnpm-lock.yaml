@@ -213,6 +213,15 @@ importers:
         specifier: 3.1.0
         version: 3.1.0
 
+  artifacts/discord-bot:
+    dependencies:
+      discord.js:
+        specifier: ^14.18.0
+        version: 14.26.4
+      express:
+        specifier: ^4.21.2
+        version: 4.22.1
+
   artifacts/mockup-sandbox:
     devDependencies:
       '@hookform/resolvers':
@@ -395,15 +404,6 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 3.25.76
-
-  bot:
-    dependencies:
-      discord.js:
-        specifier: ^14.18.0
-        version: 14.26.4
-      express:
-        specifier: ^4.21.2
-        version: 4.22.1
 
   lib/api-client-react:
     dependencies:
@@ -4504,7 +4504,7 @@ snapshots:
       http-errors: 2.0.1
       iconv-lite: 0.7.2
       on-finished: 2.4.1
-      qs: 6.15.0
+      qs: 6.15.1
       raw-body: 3.0.2
       type-is: 2.0.1
     transitivePeerDependencies:

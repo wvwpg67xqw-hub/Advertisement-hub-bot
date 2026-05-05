@@ -155,8 +155,6 @@ const setupStatusCommand = {
     .setDescription('View the current bot setup configuration for this server'),
 
   async execute(interaction, db, utils) {
-    const guildConfig = db.getGuildRoles ? db.getGuild(interaction.guildId) : null;
-
     const cfg = db.getGuild(interaction.guildId);
     if (!cfg) {
       return utils.replyError(interaction, 'This server has not been set up yet. Use **/setup** to get started.');

@@ -6,8 +6,8 @@ pnpm workspace monorepo using TypeScript. Contains a Discord.js v14 moderation/s
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/bot run start` — run Discord bot
-- `pnpm --filter @workspace/bot run dev` — run bot in watch mode
+- `pnpm --filter @workspace/discord-bot run dev` — run Discord bot (watch mode)
+- `pnpm --filter @workspace/discord-bot run start` — run Discord bot (production)
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
@@ -32,8 +32,8 @@ pnpm workspace monorepo using TypeScript. Contains a Discord.js v14 moderation/s
 ## Where things live
 
 ```
-bot/
-  src/index.js     — bot entry, client setup, event handlers, Express health server (port 3000)
+artifacts/discord-bot/
+  src/index.js     — bot entry, client setup, event handlers, Express health server
   src/database.js  — SQLite schema + all DB helper functions (node:sqlite)
   src/utils.js     — safe fetchers, permission helpers, embed builders, logging
   src/setup.js     — /setup, /setup-roles, /setup-roles-extra, /setup-status, /setup-edit
@@ -52,6 +52,7 @@ lib/               — Shared TypeScript libraries
 - Jail system stores original roles in DB, restores them on `/unjail`
 - Logs go to BOTH the general log channel AND the specific log channel (if different)
 - Global error handlers (`unhandledRejection`, `uncaughtException`) prevent crashes
+- Discord bot is a registered artifact (`artifacts/discord-bot`, kind=web, port 20320) so it can be deployed via Replit Publish
 
 ## Product
 
@@ -73,6 +74,8 @@ lib/               — Shared TypeScript libraries
 - `node:sqlite` requires `--experimental-sqlite` flag on Node 24 (harmless warning)
 - The `setup-roles` command only has 25 choices (Discord limit); use `setup-roles-extra` for the remaining commands
 - Bot needs `MODERATE_MEMBERS`, `BAN_MEMBERS`, and `MANAGE_ROLES` Discord permissions to function fully
+- Old `Discord Bot` workflow still exists but points to deleted `bot/` — use `artifacts/discord-bot: web` instead
+- Bot Express health server listens on `PORT` env var (20320 in dev, set by artifact.toml)
 
 ## Pointers
 
