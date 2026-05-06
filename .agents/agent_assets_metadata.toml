@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "wvs1tEp8YPYSTT8vA7C_b"
+uri = "file://README.md"
+type = "text"
+title = "README.md — Full File & Folder Reference"
