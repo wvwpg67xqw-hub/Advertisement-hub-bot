@@ -125,7 +125,7 @@ A full Discord.js v14 moderation and staff-network bot with 34 slash commands, S
 
 | Category | Commands |
 |---|---|
-| Setup | `/setup` `/setup-status` `/setup-edit` `/setup-roles` `/setup-roles-extra` |
+| Setup | `/setup` `/setup-roles-wizard` `/setup-roles` `/setup-roles-extra` `/setup-status` `/setup-edit` |
 | Warnings | `/warn` `/warns` `/warn-leaderboard` |
 | Ad Warnings | `/ad-warn` `/remove-ad-warn` |
 | Moderation | `/mute` `/unmute` `/ban` `/fire` `/promote` `/demote-user` |

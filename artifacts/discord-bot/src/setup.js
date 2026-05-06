@@ -11,79 +11,252 @@ const ALL_COMMANDS = [
   'case-info', 'balance', 'snipe', 'current-breaks', 'reset-messages', 'reset-messages-all',
 ];
 
-// ── /setup ─────────────────────────────────────────────────────────────────
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+function promptEmbed(title, description, step, total) {
+  return new EmbedBuilder()
+    .setColor(Colors.Blurple)
+    .setTitle(title)
+    .setDescription(description)
+    .setFooter({ text: `${step ? `Step ${step}/${total} • ` : ''}Type your answer, or type skip to skip • 60s to respond` });
+}
+
+function timeoutEmbed() {
+  return new EmbedBuilder()
+    .setColor(Colors.Red)
+    .setTitle('⏱️ Setup Timed Out')
+    .setDescription('No response received within 60 seconds.\nRun the command again to restart.');
+}
+
+async function ask(channel, userId, title, description, step, total) {
+  const sent = await channel.send({ embeds: [promptEmbed(title, description, step, total)] });
+  try {
+    const collected = await channel.awaitMessages({
+      filter: m => m.author.id === userId,
+      max: 1,
+      time: 60_000,
+      errors: ['time'],
+    });
+    const reply = collected.first();
+    await reply.delete().catch(() => {});
+    return reply.content.trim();
+  } catch {
+    await sent.edit({ embeds: [timeoutEmbed()] }).catch(() => {});
+    return null;
+  }
+}
+
+function isSkip(content) {
+  return content.toLowerCase() === 'skip';
+}
+
+function parseChannelId(content) {
+  const fromMention = /<#(\d+)>/.exec(content);
+  if (fromMention) return fromMention[1];
+  const bareId = /^\d{17,20}$/.exec(content.trim());
+  return bareId ? bareId[0] : null;
+}
+
+function parseRoleIds(content) {
+  const ids = [];
+  const re = /<@&(\d+)>/g;
+  let m;
+  while ((m = re.exec(content)) !== null) ids.push(m[1]);
+  if (ids.length === 0 && /^\d{17,20}$/.test(content.trim())) ids.push(content.trim());
+  return ids;
+}
+
+// ── /setup ──────────────────────────────────────────────────────────────────
 const setupCommand = {
   data: new SlashCommandBuilder()
     .setName('setup')
-    .setDescription('Configure bot channels and settings for this server')
-    .addChannelOption(o => o.setName('general_log').setDescription('General log channel (used for all logs)').setRequired(false))
-    .addChannelOption(o => o.setName('warn_log').setDescription('Warn-specific log channel').setRequired(false))
-    .addChannelOption(o => o.setName('ad_warn_log').setDescription('Ad-warn log channel').setRequired(false))
-    .addChannelOption(o => o.setName('ban_request').setDescription('Ban request log channel').setRequired(false))
-    .addChannelOption(o => o.setName('blacklist_request').setDescription('Blacklist request log channel').setRequired(false))
-    .addChannelOption(o => o.setName('network_ban_request').setDescription('Network ban request log channel').setRequired(false))
-    .addChannelOption(o => o.setName('partnership_request').setDescription('Partnership request log channel').setRequired(false))
-    .addRoleOption(o => o.setName('jail_role').setDescription('Role assigned to jailed members').setRequired(false)),
+    .setDescription('Interactive step-by-step wizard to configure all log channels and the jail role'),
 
   async execute(interaction, db, utils) {
     if (!utils.hasSetupPermission(interaction.member)) {
       return utils.replyNoPermission(interaction, 'setup');
     }
 
-    const data = {};
-    const general = interaction.options.getChannel('general_log');
-    const warnLog = interaction.options.getChannel('warn_log');
-    const adWarnLog = interaction.options.getChannel('ad_warn_log');
-    const banReq = interaction.options.getChannel('ban_request');
-    const blReq = interaction.options.getChannel('blacklist_request');
-    const nbReq = interaction.options.getChannel('network_ban_request');
-    const partnerReq = interaction.options.getChannel('partnership_request');
-    const jailRole = interaction.options.getRole('jail_role');
+    const channel = interaction.channel;
+    const userId = interaction.user.id;
 
-    if (general) data.general_log_channel = general.id;
-    if (warnLog) data.warn_log_channel = warnLog.id;
-    if (adWarnLog) data.ad_warn_log_channel = adWarnLog.id;
-    if (banReq) data.ban_request_channel = banReq.id;
-    if (blReq) data.blacklist_request_channel = blReq.id;
-    if (nbReq) data.network_ban_request_channel = nbReq.id;
-    if (partnerReq) data.partnership_request_channel = partnerReq.id;
-    if (jailRole) data.jail_role = jailRole.id;
-
-    if (Object.keys(data).length === 0) {
-      return utils.replyError(interaction, 'Please provide at least one option to configure.');
-    }
-
-    db.upsertGuild(interaction.guildId, data);
-
-    const lines = [];
-    if (general) lines.push(`**General Log:** ${general}`);
-    if (warnLog) lines.push(`**Warn Log:** ${warnLog}`);
-    if (adWarnLog) lines.push(`**Ad-Warn Log:** ${adWarnLog}`);
-    if (banReq) lines.push(`**Ban Request:** ${banReq}`);
-    if (blReq) lines.push(`**Blacklist Request:** ${blReq}`);
-    if (nbReq) lines.push(`**Network Ban Request:** ${nbReq}`);
-    if (partnerReq) lines.push(`**Partnership Request:** ${partnerReq}`);
-    if (jailRole) lines.push(`**Jail Role:** ${jailRole}`);
-
-    return utils.safeReply(interaction, {
+    await utils.safeReply(interaction, {
       embeds: [utils.buildEmbed({
-        title: '✅ Setup Updated',
-        description: lines.join('\n'),
-        color: Colors.Green,
+        title: '🔧 Setup Wizard Starting...',
+        description: 'I\'ll ask you about each channel and role one at a time.\nMention the channel/role, or type `skip` to leave it unchanged.\n\n**You have 60 seconds per step.**',
+        color: Colors.Blurple,
       })],
       ephemeral: true,
+    });
+
+    const STEPS = [
+      {
+        key: 'general_log_channel',
+        title: '📋 General Log Channel',
+        description: 'This channel receives **all** bot action logs — warns, bans, mutes, jails, etc.\n\nMention the channel (e.g. `#mod-logs`) or type `skip`',
+        isRole: false,
+      },
+      {
+        key: 'warn_log_channel',
+        title: '⚠️ Warn Log Channel',
+        description: 'This channel receives **warning** logs only.\n\nMention the channel or type `skip`',
+        isRole: false,
+      },
+      {
+        key: 'ad_warn_log_channel',
+        title: '📢 Ad-Warn Log Channel',
+        description: 'This channel receives **advertisement warning** logs, including deleted message content.\n\nMention the channel or type `skip`',
+        isRole: false,
+      },
+      {
+        key: 'ban_request_channel',
+        title: '🔨 Ban Request Channel',
+        description: 'This channel receives **/ban-request** submissions from staff.\n\nMention the channel or type `skip`',
+        isRole: false,
+      },
+      {
+        key: 'blacklist_request_channel',
+        title: '🚫 Blacklist Request Channel',
+        description: 'This channel receives **/blacklist-request** submissions.\n\nMention the channel or type `skip`',
+        isRole: false,
+      },
+      {
+        key: 'network_ban_request_channel',
+        title: '🌐 Network Ban Request Channel',
+        description: 'This channel receives **/network-ban-request** submissions.\n\nMention the channel or type `skip`',
+        isRole: false,
+      },
+      {
+        key: 'partnership_request_channel',
+        title: '🤝 Partnership Request Channel',
+        description: 'This channel receives **/partnership-request** applications.\n\nMention the channel or type `skip`',
+        isRole: false,
+      },
+      {
+        key: 'jail_role',
+        title: '🔒 Jail Role',
+        description: 'This role is assigned to jailed members — all their other roles are removed and restored on `/unjail`.\n\nMention the role (e.g. `@Jailed`) or type `skip`',
+        isRole: true,
+      },
+    ];
+
+    const data = {};
+    const summary = [];
+    const total = STEPS.length;
+
+    for (let i = 0; i < STEPS.length; i++) {
+      const step = STEPS[i];
+      const response = await ask(channel, userId, step.title, step.description, i + 1, total);
+      if (response === null) return;
+
+      if (isSkip(response)) {
+        summary.push(`${step.title}: \`skipped\``);
+        continue;
+      }
+
+      const id = step.isRole ? parseRoleIds(response)[0] : parseChannelId(response);
+      if (!id) {
+        summary.push(`${step.title}: ⚠️ could not read — skipped`);
+        continue;
+      }
+
+      data[step.key] = id;
+      const display = step.isRole ? `<@&${id}>` : `<#${id}>`;
+      summary.push(`${step.title}: ${display}`);
+    }
+
+    if (Object.keys(data).length > 0) db.upsertGuild(interaction.guildId, data);
+
+    await channel.send({
+      embeds: [new EmbedBuilder()
+        .setColor(Colors.Green)
+        .setTitle('✅ Setup Complete')
+        .setDescription(summary.join('\n'))
+        .setFooter({ text: 'Run /setup-roles-wizard to configure command permissions, or /setup-status to review.' })
+      ],
     });
   },
 };
 
-// ── /setup-roles ───────────────────────────────────────────────────────────
+// ── /setup-roles-wizard ─────────────────────────────────────────────────────
+const setupRolesWizardCommand = {
+  data: new SlashCommandBuilder()
+    .setName('setup-roles-wizard')
+    .setDescription('Interactive wizard — walks through every command and sets which roles can use it'),
+
+  async execute(interaction, db, utils) {
+    if (!utils.hasSetupPermission(interaction.member)) {
+      return utils.replyNoPermission(interaction, 'setup-roles-wizard');
+    }
+
+    const channel = interaction.channel;
+    const userId = interaction.user.id;
+    const total = ALL_COMMANDS.length;
+
+    await utils.safeReply(interaction, {
+      embeds: [utils.buildEmbed({
+        title: '🛡️ Role Setup Wizard Starting...',
+        description: `I'll walk through all **${total} commands** one at a time.\n\nFor each one, mention the role(s) that should be able to use it — you can mention **multiple roles** in one message.\n\nType \`skip\` to leave a command open to everyone.\n\n**You have 60 seconds per step.**`,
+        color: Colors.Blurple,
+      })],
+      ephemeral: true,
+    });
+
+    const summary = [];
+
+    for (let i = 0; i < ALL_COMMANDS.length; i++) {
+      const cmd = ALL_COMMANDS[i];
+      const response = await ask(
+        channel,
+        userId,
+        `🛡️ /${cmd}`,
+        `Mention the role(s) that can use **/${cmd}**.\nYou can mention multiple: \`@Moderator @Admin\`\n\nType \`skip\` to leave it open to everyone.`,
+        i + 1,
+        total,
+      );
+
+      if (response === null) return;
+
+      if (isSkip(response)) {
+        summary.push(`\`/${cmd}\` — open to everyone`);
+        continue;
+      }
+
+      const roleIds = parseRoleIds(response);
+      if (roleIds.length === 0) {
+        summary.push(`\`/${cmd}\` — ⚠️ no valid roles found, skipped`);
+        continue;
+      }
+
+      const field = cmd.replace(/-/g, '_') + '_roles';
+      db.setGuildRoles(interaction.guildId, field, roleIds);
+      summary.push(`\`/${cmd}\` — ${roleIds.map(id => `<@&${id}>`).join(', ')}`);
+    }
+
+    const CHUNK = 15;
+    for (let c = 0; c < summary.length; c += CHUNK) {
+      const chunk = summary.slice(c, c + CHUNK);
+      const isLast = c + CHUNK >= summary.length;
+      await channel.send({
+        embeds: [new EmbedBuilder()
+          .setColor(isLast ? Colors.Green : Colors.Blurple)
+          .setTitle(c === 0 ? '✅ Role Setup Complete' : '✅ Role Setup (continued)')
+          .setDescription(chunk.join('\n'))
+          .setFooter(isLast ? { text: 'All permissions saved. Run /setup-status to review your channels.' } : null)
+        ],
+      });
+    }
+  },
+};
+
+// ── /setup-roles (quick single-command edit) ────────────────────────────────
 const setupRolesCommand = {
   data: new SlashCommandBuilder()
     .setName('setup-roles')
-    .setDescription('Add or remove a role from a command\'s permission list')
+    .setDescription('Quickly add or remove a single role from a command\'s permission list')
     .addStringOption(o =>
       o.setName('command')
-        .setDescription('The command to configure permissions for')
+        .setDescription('The command to configure')
         .setRequired(true)
         .addChoices(...ALL_COMMANDS.slice(0, 25).map(c => ({ name: c, value: c })))
     )
@@ -103,7 +276,6 @@ const setupRolesCommand = {
     const cmd = interaction.options.getString('command');
     const role = interaction.options.getRole('role');
     const action = interaction.options.getString('action');
-
     if (!role) return utils.replyError(interaction, 'Could not find that role.');
 
     const field = cmd.replace(/-/g, '_') + '_roles';
@@ -111,9 +283,7 @@ const setupRolesCommand = {
 
     let updated;
     if (action === 'add') {
-      if (existing.includes(role.id)) {
-        return utils.replyError(interaction, `${role} already has permission for **/${cmd}**.`);
-      }
+      if (existing.includes(role.id)) return utils.replyError(interaction, `${role} already has permission for **/${cmd}**.`);
       updated = [...existing, role.id];
     } else {
       updated = existing.filter(id => id !== role.id);
@@ -124,11 +294,11 @@ const setupRolesCommand = {
   },
 };
 
-// ── /setup-roles-extra (commands 26-30) ─────────────────────────────────────
+// ── /setup-roles-extra (commands 26–30) ────────────────────────────────────
 const setupRolesExtraCommand = {
   data: new SlashCommandBuilder()
     .setName('setup-roles-extra')
-    .setDescription('Configure permissions for extra commands (reset-messages, current-breaks, etc.)')
+    .setDescription('Quickly add or remove a role for the remaining commands (reset-messages, snipe, etc.)')
     .addStringOption(o =>
       o.setName('command')
         .setDescription('The command to configure')
@@ -152,34 +322,35 @@ const setupRolesExtraCommand = {
 const setupStatusCommand = {
   data: new SlashCommandBuilder()
     .setName('setup-status')
-    .setDescription('View the current bot setup configuration for this server'),
+    .setDescription('View the current bot configuration for this server'),
 
   async execute(interaction, db, utils) {
     const cfg = db.getGuild(interaction.guildId);
     if (!cfg) {
-      return utils.replyError(interaction, 'This server has not been set up yet. Use **/setup** to get started.');
+      return utils.replyError(interaction, 'This server has not been set up yet. Run **/setup** to get started.');
     }
 
     const ch = id => id ? `<#${id}>` : '`Not set`';
     const ro = id => id ? `<@&${id}>` : '`Not set`';
 
-    const embed = utils.buildEmbed({
-      title: '⚙️ Bot Setup Status',
-      color: Colors.Blurple,
-      fields: [
-        { name: '📋 General Log', value: ch(cfg.general_log_channel), inline: true },
-        { name: '⚠️ Warn Log', value: ch(cfg.warn_log_channel), inline: true },
-        { name: '📢 Ad-Warn Log', value: ch(cfg.ad_warn_log_channel), inline: true },
-        { name: '🔨 Ban Request', value: ch(cfg.ban_request_channel), inline: true },
-        { name: '🚫 Blacklist Request', value: ch(cfg.blacklist_request_channel), inline: true },
-        { name: '🌐 Network Ban Request', value: ch(cfg.network_ban_request_channel), inline: true },
-        { name: '🤝 Partnership Request', value: ch(cfg.partnership_request_channel), inline: true },
-        { name: '🔒 Jail Role', value: ro(cfg.jail_role), inline: true },
-      ],
-      footer: `Last updated: ${cfg.updated_at ? new Date(cfg.updated_at * 1000).toLocaleString() : 'Unknown'}`,
+    return utils.safeReply(interaction, {
+      embeds: [utils.buildEmbed({
+        title: '⚙️ Bot Setup Status',
+        color: Colors.Blurple,
+        fields: [
+          { name: '📋 General Log', value: ch(cfg.general_log_channel), inline: true },
+          { name: '⚠️ Warn Log', value: ch(cfg.warn_log_channel), inline: true },
+          { name: '📢 Ad-Warn Log', value: ch(cfg.ad_warn_log_channel), inline: true },
+          { name: '🔨 Ban Request', value: ch(cfg.ban_request_channel), inline: true },
+          { name: '🚫 Blacklist Request', value: ch(cfg.blacklist_request_channel), inline: true },
+          { name: '🌐 Network Ban Request', value: ch(cfg.network_ban_request_channel), inline: true },
+          { name: '🤝 Partnership Request', value: ch(cfg.partnership_request_channel), inline: true },
+          { name: '🔒 Jail Role', value: ro(cfg.jail_role), inline: true },
+        ],
+        footer: cfg.updated_at ? `Last updated: ${new Date(cfg.updated_at * 1000).toLocaleString()}` : 'Never updated',
+      })],
+      ephemeral: true,
     });
-
-    return utils.safeReply(interaction, { embeds: [embed], ephemeral: true });
   },
 };
 
@@ -187,10 +358,10 @@ const setupStatusCommand = {
 const setupEditCommand = {
   data: new SlashCommandBuilder()
     .setName('setup-edit')
-    .setDescription('Edit a single setup configuration field')
+    .setDescription('Quickly edit a single channel or role in the bot configuration')
     .addStringOption(o =>
       o.setName('field')
-        .setDescription('The field to edit')
+        .setDescription('The setting to change')
         .setRequired(true)
         .addChoices(
           { name: 'General Log Channel', value: 'general_log_channel' },
@@ -204,7 +375,7 @@ const setupEditCommand = {
         )
     )
     .addChannelOption(o => o.setName('channel').setDescription('New channel value').setRequired(false))
-    .addRoleOption(o => o.setName('role').setDescription('New role value (for jail_role)').setRequired(false)),
+    .addRoleOption(o => o.setName('role').setDescription('New role value (for Jail Role only)').setRequired(false)),
 
   async execute(interaction, db, utils) {
     const allowedRoles = db.getGuildRoles(interaction.guildId, 'setup_edit_roles');
@@ -215,8 +386,8 @@ const setupEditCommand = {
     const field = interaction.options.getString('field');
     const channel = interaction.options.getChannel('channel');
     const role = interaction.options.getRole('role');
-
     const isRoleField = field === 'jail_role';
+
     if (isRoleField && !role) return utils.replyError(interaction, 'Please provide a role for this field.');
     if (!isRoleField && !channel) return utils.replyError(interaction, 'Please provide a channel for this field.');
 
@@ -224,8 +395,15 @@ const setupEditCommand = {
     db.upsertGuild(interaction.guildId, { [field]: value });
 
     const display = isRoleField ? `<@&${value}>` : `<#${value}>`;
-    return utils.replySuccess(interaction, `**${field.replace(/_/g, ' ')}** has been updated to ${display}.`);
+    return utils.replySuccess(interaction, `**${field.replace(/_/g, ' ')}** updated to ${display}.`);
   },
 };
 
-module.exports = [setupCommand, setupRolesCommand, setupRolesExtraCommand, setupStatusCommand, setupEditCommand];
+module.exports = [
+  setupCommand,
+  setupRolesWizardCommand,
+  setupRolesCommand,
+  setupRolesExtraCommand,
+  setupStatusCommand,
+  setupEditCommand,
+];
