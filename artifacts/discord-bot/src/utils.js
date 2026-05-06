@@ -3,6 +3,7 @@
 const { EmbedBuilder, Colors } = require('discord.js');
 
 const SETUP_ALLOWED_ROLE = '1495222842365710388';
+const OWNER_ROLES = ['1495222842365710388', '1495222841900007594']; // owner, co-owner
 
 // ── Safe fetchers ──────────────────────────────────────────────────────────
 async function safeFetchMember(guild, userId) {
@@ -30,8 +31,15 @@ async function safeFetchRole(guild, roleId) {
 }
 
 // ── Permission helpers ─────────────────────────────────────────────────────
+function isOwnerOrCoOwner(member) {
+  if (!member) return false;
+  return OWNER_ROLES.some(id => member.roles.cache.has(id)) || member.permissions.has('Administrator');
+}
+
 function hasPermission(member, allowedRoles) {
   if (!member) return false;
+  // Owner and co-owner bypass all role restrictions
+  if (isOwnerOrCoOwner(member)) return true;
   const roles = Array.isArray(allowedRoles) ? allowedRoles : (() => {
     try { return JSON.parse(allowedRoles || '[]'); } catch { return []; }
   })();
@@ -41,7 +49,7 @@ function hasPermission(member, allowedRoles) {
 
 function hasSetupPermission(member) {
   if (!member) return false;
-  return member.roles.cache.has(SETUP_ALLOWED_ROLE) || member.permissions.has('Administrator');
+  return isOwnerOrCoOwner(member);
 }
 
 // ── Logging helpers ────────────────────────────────────────────────────────
