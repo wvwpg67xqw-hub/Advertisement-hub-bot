@@ -71,135 +71,56 @@ function parseRoleIds(content) {
 const setupCommand = {
   data: new SlashCommandBuilder()
     .setName('setup')
-    .setDescription('Interactive step-by-step wizard to configure all log channels and the jail role'),
+    .setDescription('Configure all log channels and the jail role in one command — fill only what you need')
+    .addChannelOption(o => o.setName('general_log').setDescription('All bot action logs — warns, bans, mutes, jails, etc.').setRequired(false))
+    .addChannelOption(o => o.setName('warn_log').setDescription('Warning logs only').setRequired(false))
+    .addChannelOption(o => o.setName('ad_warn_log').setDescription('Ad-warning logs (includes deleted message content)').setRequired(false))
+    .addChannelOption(o => o.setName('ban_request').setDescription('Receives /ban-request submissions').setRequired(false))
+    .addChannelOption(o => o.setName('blacklist_request').setDescription('Receives /blacklist-request submissions').setRequired(false))
+    .addChannelOption(o => o.setName('network_ban_request').setDescription('Receives /network-ban-request submissions').setRequired(false))
+    .addChannelOption(o => o.setName('partnership_request').setDescription('Receives /partnership-request applications').setRequired(false))
+    .addRoleOption(o => o.setName('jail_role').setDescription('Role given to jailed members — other roles are saved and restored on /unjail').setRequired(false)),
 
   async execute(interaction, db, utils) {
     if (!utils.hasSetupPermission(interaction.member)) {
       return utils.replyNoPermission(interaction, 'setup');
     }
 
-    const channel = interaction.channel;
-    const userId = interaction.user.id;
-
-    await utils.safeReply(interaction, {
-      embeds: [utils.buildEmbed({
-        title: '🔧 Setup Wizard Starting...',
-        description: 'I\'ll ask you about each channel and role one at a time.\nMention the channel/role, or type `skip` to leave it unchanged.\n\n**You have 60 seconds per step.**',
-        color: Colors.Blurple,
-      })],
-      ephemeral: true,
-    });
-
-    const STEPS = [
-      {
-        key: 'general_log_channel',
-        title: '📋 General Log Channel',
-        description: 'This channel receives **all** bot action logs — warns, bans, mutes, jails, etc.\n\nMention the channel (e.g. `#mod-logs`) or type `skip`',
-        isRole: false,
-      },
-      {
-        key: 'warn_log_channel',
-        title: '⚠️ Warn Log Channel',
-        description: 'This channel receives **warning** logs only.\n\nMention the channel or type `skip`',
-        isRole: false,
-      },
-      {
-        key: 'ad_warn_log_channel',
-        title: '📢 Ad-Warn Log Channel',
-        description: 'This channel receives **advertisement warning** logs, including deleted message content.\n\nMention the channel or type `skip`',
-        isRole: false,
-      },
-      {
-        key: 'ban_request_channel',
-        title: '🔨 Ban Request Channel',
-        description: 'This channel receives **/ban-request** submissions from staff.\n\nMention the channel or type `skip`',
-        isRole: false,
-      },
-      {
-        key: 'blacklist_request_channel',
-        title: '🚫 Blacklist Request Channel',
-        description: 'This channel receives **/blacklist-request** submissions.\n\nMention the channel or type `skip`',
-        isRole: false,
-      },
-      {
-        key: 'network_ban_request_channel',
-        title: '🌐 Network Ban Request Channel',
-        description: 'This channel receives **/network-ban-request** submissions.\n\nMention the channel or type `skip`',
-        isRole: false,
-      },
-      {
-        key: 'partnership_request_channel',
-        title: '🤝 Partnership Request Channel',
-        description: 'This channel receives **/partnership-request** applications.\n\nMention the channel or type `skip`',
-        isRole: false,
-      },
-      {
-        key: 'jail_role',
-        title: '🔒 Jail Role',
-        description: 'This role is assigned to jailed members — all their other roles are removed and restored on `/unjail`.\n\nMention the role (e.g. `@Jailed`) or type `skip`',
-        isRole: true,
-      },
-    ];
+    const general_log_channel    = interaction.options.getChannel('general_log')?.id;
+    const warn_log_channel        = interaction.options.getChannel('warn_log')?.id;
+    const ad_warn_log_channel     = interaction.options.getChannel('ad_warn_log')?.id;
+    const ban_request_channel     = interaction.options.getChannel('ban_request')?.id;
+    const blacklist_request_channel = interaction.options.getChannel('blacklist_request')?.id;
+    const network_ban_request_channel = interaction.options.getChannel('network_ban_request')?.id;
+    const partnership_request_channel = interaction.options.getChannel('partnership_request')?.id;
+    const jail_role               = interaction.options.getRole('jail_role')?.id;
 
     const data = {};
-    const summary = [];
-    const total = STEPS.length + 1; // +1 for the ad channels step
+    const lines = [];
 
-    for (let i = 0; i < STEPS.length; i++) {
-      const step = STEPS[i];
-      const response = await ask(channel, userId, step.title, step.description, i + 1, total);
-      if (response === null) return;
+    if (general_log_channel)          { data.general_log_channel = general_log_channel;                     lines.push(`📋 **General Log:** <#${general_log_channel}>`); }
+    if (warn_log_channel)             { data.warn_log_channel = warn_log_channel;                           lines.push(`⚠️ **Warn Log:** <#${warn_log_channel}>`); }
+    if (ad_warn_log_channel)          { data.ad_warn_log_channel = ad_warn_log_channel;                     lines.push(`📢 **Ad-Warn Log:** <#${ad_warn_log_channel}>`); }
+    if (ban_request_channel)          { data.ban_request_channel = ban_request_channel;                     lines.push(`🔨 **Ban Request:** <#${ban_request_channel}>`); }
+    if (blacklist_request_channel)    { data.blacklist_request_channel = blacklist_request_channel;         lines.push(`🚫 **Blacklist Request:** <#${blacklist_request_channel}>`); }
+    if (network_ban_request_channel)  { data.network_ban_request_channel = network_ban_request_channel;     lines.push(`🌐 **Network Ban Request:** <#${network_ban_request_channel}>`); }
+    if (partnership_request_channel)  { data.partnership_request_channel = partnership_request_channel;     lines.push(`🤝 **Partnership Request:** <#${partnership_request_channel}>`); }
+    if (jail_role)                    { data.jail_role = jail_role;                                         lines.push(`🔒 **Jail Role:** <@&${jail_role}>`); }
 
-      if (isSkip(response)) {
-        summary.push(`${step.title}: \`skipped\``);
-        continue;
-      }
-
-      const id = step.isRole ? parseRoleIds(response)[0] : parseChannelId(response);
-      if (!id) {
-        summary.push(`${step.title}: ⚠️ could not read — skipped`);
-        continue;
-      }
-
-      data[step.key] = id;
-      const display = step.isRole ? `<@&${id}>` : `<#${id}>`;
-      summary.push(`${step.title}: ${display}`);
+    if (Object.keys(data).length === 0) {
+      return utils.replyError(interaction, 'No values provided — fill in at least one option to save.');
     }
 
-    if (Object.keys(data).length > 0) db.upsertGuild(interaction.guildId, data);
+    db.upsertGuild(interaction.guildId, data);
 
-    // ── Ad channels step ──────────────────────────────────────────────────
-    const adResponse = await ask(
-      channel, userId,
-      '📣 Ad Channels (Cloudy Promotions)',
-      'Mention all channels where members post advertisements.\nThe bot will auto-send a **Cloudy Promotions** invite after every post.\n\nYou can mention **multiple channels** at once (e.g. `#ads #promo #advertising`)\nOr type `skip` to set this up later with `/setup-ad-channel`.',
-      total, total,
-    );
-
-    if (adResponse === null) return;
-
-    if (!isSkip(adResponse)) {
-      const re = /<#(\d+)>/g;
-      const adIds = [];
-      let m;
-      while ((m = re.exec(adResponse)) !== null) adIds.push(m[1]);
-      if (adIds.length > 0) {
-        db.setAdChannels(interaction.guildId, adIds);
-        summary.push(`📣 **Ad Channels:** ${adIds.map(id => `<#${id}>`).join(', ')}`);
-      } else {
-        summary.push('📣 **Ad Channels:** ⚠️ no valid channels found — skipped');
-      }
-    } else {
-      summary.push('📣 **Ad Channels:** `skipped`');
-    }
-
-    await channel.send({
-      embeds: [new EmbedBuilder()
-        .setColor(Colors.Green)
-        .setTitle('✅ Setup Complete')
-        .setDescription(summary.join('\n'))
-        .setFooter({ text: 'Run /setup-roles-wizard to configure command permissions, or /setup-status to review.' })
-      ],
+    return utils.safeReply(interaction, {
+      embeds: [utils.buildEmbed({
+        title: '✅ Setup Saved',
+        description: lines.join('\n'),
+        color: Colors.Green,
+        footer: 'Use /setup-ad-channel to configure ad channels • /setup-status to review all settings',
+      })],
+      ephemeral: true,
     });
   },
 };
@@ -425,6 +346,69 @@ const setupEditCommand = {
   },
 };
 
+// ── /setup-roles-all ───────────────────────────────────────────────────────
+const COMMAND_GROUPS = {
+  all:        ALL_COMMANDS,
+  moderation: ['warn', 'warns', 'warn-leaderboard', 'ad-warn', 'remove-ad-warn', 'mute', 'unmute', 'ban', 'fire', 'promote', 'demote-user', 'strike', 'strike-remove', 'jail', 'unjail'],
+  requests:   ['ban-request', 'blacklist-request', 'network-ban-request', 'partnership-request'],
+  utility:    ['messages', 'message-leaderboard', 'case-info', 'balance', 'snipe', 'current-breaks', 'reset-messages', 'reset-messages-all', 'delete'],
+  setup:      ['setup-status', 'setup-edit'],
+};
+
+const setupRolesAllCommand = {
+  data: new SlashCommandBuilder()
+    .setName('setup-roles-all')
+    .setDescription('Instantly apply a role to every command (or a group) — fastest way to set permissions')
+    .addRoleOption(o => o.setName('role').setDescription('Role to grant access').setRequired(true))
+    .addStringOption(o =>
+      o.setName('group')
+        .setDescription('Which commands to apply to (default: all)')
+        .setRequired(false)
+        .addChoices(
+          { name: 'all commands', value: 'all' },
+          { name: 'moderation only', value: 'moderation' },
+          { name: 'requests only', value: 'requests' },
+          { name: 'utility only', value: 'utility' },
+          { name: 'setup only', value: 'setup' },
+        )
+    )
+    .addStringOption(o =>
+      o.setName('action')
+        .setDescription('Add or remove the role (default: add)')
+        .setRequired(false)
+        .addChoices({ name: 'add', value: 'add' }, { name: 'remove', value: 'remove' })
+    ),
+
+  async execute(interaction, db, utils) {
+    if (!utils.hasSetupPermission(interaction.member)) {
+      return utils.replyNoPermission(interaction, 'setup-roles-all');
+    }
+
+    const role   = interaction.options.getRole('role');
+    const group  = interaction.options.getString('group') || 'all';
+    const action = interaction.options.getString('action') || 'add';
+    const cmds   = COMMAND_GROUPS[group] || ALL_COMMANDS;
+
+    for (const cmd of cmds) {
+      const field    = cmd.replace(/-/g, '_') + '_roles';
+      const existing = db.getGuildRoles(interaction.guildId, field);
+      let updated;
+      if (action === 'add') {
+        updated = existing.includes(role.id) ? existing : [...existing, role.id];
+      } else {
+        updated = existing.filter(id => id !== role.id);
+      }
+      db.setGuildRoles(interaction.guildId, field, updated);
+    }
+
+    const groupLabel = group === 'all' ? 'all commands' : `all **${group}** commands`;
+    return utils.replySuccess(
+      interaction,
+      `${action === 'add' ? 'Added' : 'Removed'} ${role} ${action === 'add' ? 'to' : 'from'} ${groupLabel} (${cmds.length} commands updated).`,
+    );
+  },
+};
+
 // ── /setup-ad-channel ──────────────────────────────────────────────────────
 const setupAdChannelCommand = {
   data: new SlashCommandBuilder()
@@ -479,6 +463,7 @@ const setupAdChannelCommand = {
 
 module.exports = [
   setupCommand,
+  setupRolesAllCommand,
   setupRolesWizardCommand,
   setupRolesCommand,
   setupRolesExtraCommand,
