@@ -413,50 +413,64 @@ const setupRolesAllCommand = {
 const setupAdChannelCommand = {
   data: new SlashCommandBuilder()
     .setName('setup-ad-channel')
-    .setDescription('Add or remove a channel from the auto-promotion ad channels list')
+    .setDescription('Add or remove a channel or category from the ad auto-promotion list')
     .addStringOption(o =>
       o.setName('action')
-        .setDescription('Add or remove the channel')
+        .setDescription('Add, remove, or list')
         .setRequired(true)
         .addChoices({ name: 'add', value: 'add' }, { name: 'remove', value: 'remove' }, { name: 'list', value: 'list' })
     )
-    .addChannelOption(o => o.setName('channel').setDescription('Channel to add or remove (not needed for list)').setRequired(false)),
+    .addChannelOption(o =>
+      o.setName('channel')
+        .setDescription('Channel or category to add/remove — adding a category covers ALL channels inside it')
+        .setRequired(false)
+    ),
 
   async execute(interaction, db, utils) {
     if (!utils.hasSetupPermission(interaction.member)) {
       return utils.replyNoPermission(interaction, 'setup-ad-channel');
     }
 
-    const action = interaction.options.getString('action');
+    const { ChannelType } = require('discord.js');
+    const action  = interaction.options.getString('action');
     const channel = interaction.options.getChannel('channel');
     const current = db.getAdChannels(interaction.guildId);
 
     if (action === 'list') {
       const display = current.length > 0
-        ? current.map(id => `<#${id}>`).join('\n')
-        : '`No ad channels configured.`';
+        ? current.map(id => {
+            const ch = interaction.guild.channels.cache.get(id);
+            const isCategory = ch?.type === ChannelType.GuildCategory;
+            return isCategory ? `📁 **${ch?.name ?? id}** (category — all channels inside)` : `<#${id}>`;
+          }).join('\n')
+        : '`No ad channels or categories configured.`';
+
       return utils.safeReply(interaction, {
         embeds: [utils.buildEmbed({
-          title: '📣 Ad Channels',
-          description: `The bot will auto-send a Cloudy Promotions invite when anyone posts in these channels:\n\n${display}`,
+          title: '📣 Ad Channels / Categories',
+          description: `Cloudy Promotions is auto-sent when anyone posts in these:\n\n${display}`,
           color: Colors.Blurple,
         })],
         ephemeral: true,
       });
     }
 
-    if (!channel) return utils.replyError(interaction, 'Please provide a channel.');
+    if (!channel) return utils.replyError(interaction, 'Please provide a channel or category.');
+
+    const isCategory = channel.type === ChannelType.GuildCategory;
+    const label = isCategory ? `category **${channel.name}**` : `${channel}`;
 
     if (action === 'add') {
       const added = db.addAdChannel(interaction.guildId, channel.id);
-      if (!added) return utils.replyError(interaction, `${channel} is already an ad channel.`);
-      return utils.replySuccess(interaction, `${channel} added to ad channels. The bot will now auto-promote Cloudy Promotions when anyone posts there.`);
+      if (!added) return utils.replyError(interaction, `${label} is already in the ad list.`);
+      const note = isCategory ? ' Every channel inside it will trigger the auto-promotion.' : '';
+      return utils.replySuccess(interaction, `${label} added.${note}`);
     }
 
     if (action === 'remove') {
-      if (!current.includes(channel.id)) return utils.replyError(interaction, `${channel} is not in the ad channels list.`);
+      if (!current.includes(channel.id)) return utils.replyError(interaction, `${label} is not in the ad list.`);
       db.removeAdChannel(interaction.guildId, channel.id);
-      return utils.replySuccess(interaction, `${channel} removed from ad channels.`);
+      return utils.replySuccess(interaction, `${label} removed from the ad list.`);
     }
   },
 };

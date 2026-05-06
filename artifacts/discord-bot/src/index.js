@@ -104,10 +104,10 @@ client.on(Events.MessageCreate, async (message) => {
 
   try { db.incrementMessageCount(message.guild.id, message.author.id); } catch { /* non-critical */ }
 
-  // Auto-promote Cloudy Promotions when someone posts in a configured ad channel
+  // Auto-promote Cloudy Promotions when someone posts in a configured ad channel or category
   try {
     const adChannels = db.getAdChannels(message.guild.id);
-    if (adChannels.includes(message.channel.id)) {
+    if (adChannels.includes(message.channel.id) || (message.channel.parentId && adChannels.includes(message.channel.parentId))) {
       await message.channel.send({
         embeds: [{
           color: 0x5865F2,
