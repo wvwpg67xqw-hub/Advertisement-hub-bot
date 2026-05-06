@@ -96,11 +96,25 @@ client.on(Events.MessageDelete, (message) => {
   } catch { /* non-critical */ }
 });
 
-// Track messages for /messages leaderboard
-client.on(Events.MessageCreate, (message) => {
+const CLOUDY_PROMOTIONS_URL = 'https://discord.gg/cloudy-promotions-1354147690518417449';
+
+// Track messages for /messages leaderboard + auto-promote in ad channels
+client.on(Events.MessageCreate, async (message) => {
   if (!message.guild || !message.author || message.author.bot) return;
+
+  try { db.incrementMessageCount(message.guild.id, message.author.id); } catch { /* non-critical */ }
+
+  // Auto-promote Cloudy Promotions when someone posts in a configured ad channel
   try {
-    db.incrementMessageCount(message.guild.id, message.author.id);
+    const adChannels = db.getAdChannels(message.guild.id);
+    if (adChannels.includes(message.channel.id)) {
+      await message.channel.send({
+        embeds: [{
+          color: 0x5865F2,
+          description: `📣 **Thanks for advertising, ${message.author}!**\nWant even more eyes on your server? Join **Cloudy Promotions** and reach thousands of members!\n\n🔗 ${CLOUDY_PROMOTIONS_URL}`,
+        }],
+      });
+    }
   } catch { /* non-critical */ }
 });
 

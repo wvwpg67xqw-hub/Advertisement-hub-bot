@@ -12,9 +12,11 @@ const db = new DatabaseSync(path.join(DATA_DIR, 'bot.db'));
 db.exec('PRAGMA journal_mode = WAL');
 db.exec('PRAGMA foreign_keys = ON');
 
-// Migrate existing ad_warns table to add deleted message columns if missing
+// Migrate existing tables — add new columns if missing
 try { db.exec('ALTER TABLE ad_warns ADD COLUMN deleted_message_id TEXT'); } catch { /* already exists */ }
 try { db.exec('ALTER TABLE ad_warns ADD COLUMN deleted_content TEXT'); } catch { /* already exists */ }
+try { db.exec("ALTER TABLE guilds ADD COLUMN ad_channels TEXT DEFAULT '[]'"); } catch { /* already exists */ }
+try { db.exec("ALTER TABLE guilds ADD COLUMN delete_roles TEXT DEFAULT '[]'"); } catch { /* already exists */ }
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS guilds (
@@ -296,6 +298,29 @@ function getBalance(guildId, userId) {
   return r ? r.balance : 0;
 }
 
+// ── Ad Channels ────────────────────────────────────────────────────────────
+function getAdChannels(guildId) {
+  const row = db.prepare('SELECT ad_channels FROM guilds WHERE guild_id = ?').get(guildId);
+  try { return JSON.parse(row?.ad_channels || '[]'); } catch { return []; }
+}
+
+function setAdChannels(guildId, channelIds) {
+  db.prepare(`INSERT INTO guilds (guild_id, ad_channels) VALUES (?, ?)
+    ON CONFLICT(guild_id) DO UPDATE SET ad_channels = excluded.ad_channels`
+  ).run(guildId, JSON.stringify(channelIds));
+}
+
+function addAdChannel(guildId, channelId) {
+  const existing = getAdChannels(guildId);
+  if (existing.includes(channelId)) return false;
+  setAdChannels(guildId, [...existing, channelId]);
+  return true;
+}
+
+function removeAdChannel(guildId, channelId) {
+  setAdChannels(guildId, getAdChannels(guildId).filter(id => id !== channelId));
+}
+
 // ── Breaks ─────────────────────────────────────────────────────────────────
 function startBreak(guildId, userId, reason) {
   db.prepare('INSERT INTO breaks (guild_id, user_id, reason) VALUES (?, ?, ?)').run(guildId, userId, reason || '');
@@ -342,4 +367,8 @@ module.exports = {
   startBreak,
   endBreak,
   getCurrentBreaks,
+  getAdChannels,
+  setAdChannels,
+  addAdChannel,
+  removeAdChannel,
 };

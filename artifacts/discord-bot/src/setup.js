@@ -9,6 +9,7 @@ const ALL_COMMANDS = [
   'ban-request', 'blacklist-request', 'network-ban-request', 'partnership-request',
   'setup-status', 'setup-edit', 'messages', 'message-leaderboard',
   'case-info', 'balance', 'snipe', 'current-breaks', 'reset-messages', 'reset-messages-all',
+  'delete',
 ];
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -142,7 +143,7 @@ const setupCommand = {
 
     const data = {};
     const summary = [];
-    const total = STEPS.length;
+    const total = STEPS.length + 1; // +1 for the ad channels step
 
     for (let i = 0; i < STEPS.length; i++) {
       const step = STEPS[i];
@@ -166,6 +167,31 @@ const setupCommand = {
     }
 
     if (Object.keys(data).length > 0) db.upsertGuild(interaction.guildId, data);
+
+    // ── Ad channels step ──────────────────────────────────────────────────
+    const adResponse = await ask(
+      channel, userId,
+      '📣 Ad Channels (Cloudy Promotions)',
+      'Mention all channels where members post advertisements.\nThe bot will auto-send a **Cloudy Promotions** invite after every post.\n\nYou can mention **multiple channels** at once (e.g. `#ads #promo #advertising`)\nOr type `skip` to set this up later with `/setup-ad-channel`.',
+      total, total,
+    );
+
+    if (adResponse === null) return;
+
+    if (!isSkip(adResponse)) {
+      const re = /<#(\d+)>/g;
+      const adIds = [];
+      let m;
+      while ((m = re.exec(adResponse)) !== null) adIds.push(m[1]);
+      if (adIds.length > 0) {
+        db.setAdChannels(interaction.guildId, adIds);
+        summary.push(`📣 **Ad Channels:** ${adIds.map(id => `<#${id}>`).join(', ')}`);
+      } else {
+        summary.push('📣 **Ad Channels:** ⚠️ no valid channels found — skipped');
+      }
+    } else {
+      summary.push('📣 **Ad Channels:** `skipped`');
+    }
 
     await channel.send({
       embeds: [new EmbedBuilder()
@@ -399,6 +425,58 @@ const setupEditCommand = {
   },
 };
 
+// ── /setup-ad-channel ──────────────────────────────────────────────────────
+const setupAdChannelCommand = {
+  data: new SlashCommandBuilder()
+    .setName('setup-ad-channel')
+    .setDescription('Add or remove a channel from the auto-promotion ad channels list')
+    .addStringOption(o =>
+      o.setName('action')
+        .setDescription('Add or remove the channel')
+        .setRequired(true)
+        .addChoices({ name: 'add', value: 'add' }, { name: 'remove', value: 'remove' }, { name: 'list', value: 'list' })
+    )
+    .addChannelOption(o => o.setName('channel').setDescription('Channel to add or remove (not needed for list)').setRequired(false)),
+
+  async execute(interaction, db, utils) {
+    if (!utils.hasSetupPermission(interaction.member)) {
+      return utils.replyNoPermission(interaction, 'setup-ad-channel');
+    }
+
+    const action = interaction.options.getString('action');
+    const channel = interaction.options.getChannel('channel');
+    const current = db.getAdChannels(interaction.guildId);
+
+    if (action === 'list') {
+      const display = current.length > 0
+        ? current.map(id => `<#${id}>`).join('\n')
+        : '`No ad channels configured.`';
+      return utils.safeReply(interaction, {
+        embeds: [utils.buildEmbed({
+          title: '📣 Ad Channels',
+          description: `The bot will auto-send a Cloudy Promotions invite when anyone posts in these channels:\n\n${display}`,
+          color: Colors.Blurple,
+        })],
+        ephemeral: true,
+      });
+    }
+
+    if (!channel) return utils.replyError(interaction, 'Please provide a channel.');
+
+    if (action === 'add') {
+      const added = db.addAdChannel(interaction.guildId, channel.id);
+      if (!added) return utils.replyError(interaction, `${channel} is already an ad channel.`);
+      return utils.replySuccess(interaction, `${channel} added to ad channels. The bot will now auto-promote Cloudy Promotions when anyone posts there.`);
+    }
+
+    if (action === 'remove') {
+      if (!current.includes(channel.id)) return utils.replyError(interaction, `${channel} is not in the ad channels list.`);
+      db.removeAdChannel(interaction.guildId, channel.id);
+      return utils.replySuccess(interaction, `${channel} removed from ad channels.`);
+    }
+  },
+};
+
 module.exports = [
   setupCommand,
   setupRolesWizardCommand,
@@ -406,4 +484,5 @@ module.exports = [
   setupRolesExtraCommand,
   setupStatusCommand,
   setupEditCommand,
+  setupAdChannelCommand,
 ];

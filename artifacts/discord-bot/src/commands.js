@@ -1015,6 +1015,75 @@ const resetMessagesAllCmd = {
   },
 };
 
+// ── /delete ────────────────────────────────────────────────────────────────
+const deleteCmd = {
+  data: new SlashCommandBuilder()
+    .setName('delete')
+    .setDescription('Delete all bot messages in a channel')
+    .addChannelOption(o => o.setName('channel').setDescription('Channel to clear (defaults to current channel)').setRequired(false))
+    .addIntegerOption(o => o.setName('limit').setDescription('Max messages to scan (default 100, max 500)').setMinValue(1).setMaxValue(500).setRequired(false)),
+
+  async execute(interaction, db, utils) {
+    if (!checkPerm(interaction, db, utils, 'delete')) return;
+
+    const targetChannel = interaction.options.getChannel('channel') || interaction.channel;
+    const limit = interaction.options.getInteger('limit') || 100;
+
+    if (!targetChannel.messages) return utils.replyError(interaction, 'Cannot access messages in that channel.');
+
+    await interaction.deferReply({ ephemeral: true });
+
+    let deleted = 0;
+    let lastId = null;
+    let remaining = limit;
+    const twoWeeksAgo = Date.now() - 13 * 24 * 60 * 60 * 1000;
+
+    try {
+      do {
+        const opts = { limit: Math.min(remaining, 100) };
+        if (lastId) opts.before = lastId;
+
+        const fetched = await targetChannel.messages.fetch(opts);
+        if (fetched.size === 0) break;
+        lastId = fetched.last().id;
+        remaining -= fetched.size;
+
+        const botMsgs = fetched.filter(m => m.author.id === interaction.client.user.id);
+        if (botMsgs.size === 0) continue;
+
+        const recent = botMsgs.filter(m => m.createdTimestamp > twoWeeksAgo);
+        const old = botMsgs.filter(m => m.createdTimestamp <= twoWeeksAgo);
+
+        if (recent.size > 1) {
+          await targetChannel.bulkDelete(recent).catch(() => {});
+          deleted += recent.size;
+        } else if (recent.size === 1) {
+          await recent.first().delete().catch(() => {});
+          deleted++;
+        }
+
+        for (const msg of old.values()) {
+          await msg.delete().catch(() => {});
+          deleted++;
+          await new Promise(r => setTimeout(r, 350));
+        }
+      } while (remaining > 0);
+    } catch (err) {
+      return interaction.editReply({
+        embeds: [utils.buildEmbed({ title: '❌ Error', description: `Stopped after deleting ${deleted} message(s): ${err?.message || 'Unknown error'}`, color: Colors.Red })],
+      });
+    }
+
+    return interaction.editReply({
+      embeds: [utils.buildEmbed({
+        title: '🗑️ Bot Messages Cleared',
+        description: `Deleted **${deleted}** bot message(s) from ${targetChannel}.`,
+        color: Colors.Green,
+      })],
+    });
+  },
+};
+
 module.exports = [
   warnCmd, warnsCmd, warnLeaderboardCmd,
   adWarnCmd, removeAdWarnCmd,
@@ -1027,4 +1096,5 @@ module.exports = [
   caseInfoCmd, balanceCmd, snipeCmd,
   currentBreaksCmd, breakCmd, breakEndCmd,
   resetMessagesCmd, resetMessagesAllCmd,
+  deleteCmd,
 ];
