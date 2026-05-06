@@ -79,6 +79,7 @@ const setupCommand = {
     .addChannelOption(o => o.setName('blacklist_request').setDescription('Receives /blacklist-request submissions').setRequired(false))
     .addChannelOption(o => o.setName('network_ban_request').setDescription('Receives /network-ban-request submissions').setRequired(false))
     .addChannelOption(o => o.setName('partnership_request').setDescription('Receives /partnership-request applications').setRequired(false))
+    .addChannelOption(o => o.setName('partnership_accepted').setDescription('Where accepted partnerships are announced').setRequired(false))
     .addRoleOption(o => o.setName('jail_role').setDescription('Role given to jailed members — other roles are saved and restored on /unjail').setRequired(false)),
 
   async execute(interaction, db, utils) {
@@ -93,19 +94,21 @@ const setupCommand = {
     const blacklist_request_channel = interaction.options.getChannel('blacklist_request')?.id;
     const network_ban_request_channel = interaction.options.getChannel('network_ban_request')?.id;
     const partnership_request_channel = interaction.options.getChannel('partnership_request')?.id;
+    const partnership_accepted_channel = interaction.options.getChannel('partnership_accepted')?.id;
     const jail_role               = interaction.options.getRole('jail_role')?.id;
 
     const data = {};
     const lines = [];
 
-    if (general_log_channel)          { data.general_log_channel = general_log_channel;                     lines.push(`📋 **General Log:** <#${general_log_channel}>`); }
-    if (warn_log_channel)             { data.warn_log_channel = warn_log_channel;                           lines.push(`⚠️ **Warn Log:** <#${warn_log_channel}>`); }
-    if (ad_warn_log_channel)          { data.ad_warn_log_channel = ad_warn_log_channel;                     lines.push(`📢 **Ad-Warn Log:** <#${ad_warn_log_channel}>`); }
-    if (ban_request_channel)          { data.ban_request_channel = ban_request_channel;                     lines.push(`🔨 **Ban Request:** <#${ban_request_channel}>`); }
-    if (blacklist_request_channel)    { data.blacklist_request_channel = blacklist_request_channel;         lines.push(`🚫 **Blacklist Request:** <#${blacklist_request_channel}>`); }
-    if (network_ban_request_channel)  { data.network_ban_request_channel = network_ban_request_channel;     lines.push(`🌐 **Network Ban Request:** <#${network_ban_request_channel}>`); }
-    if (partnership_request_channel)  { data.partnership_request_channel = partnership_request_channel;     lines.push(`🤝 **Partnership Request:** <#${partnership_request_channel}>`); }
-    if (jail_role)                    { data.jail_role = jail_role;                                         lines.push(`🔒 **Jail Role:** <@&${jail_role}>`); }
+    if (general_log_channel)           { data.general_log_channel = general_log_channel;                       lines.push(`📋 **General Log:** <#${general_log_channel}>`); }
+    if (warn_log_channel)              { data.warn_log_channel = warn_log_channel;                             lines.push(`⚠️ **Warn Log:** <#${warn_log_channel}>`); }
+    if (ad_warn_log_channel)           { data.ad_warn_log_channel = ad_warn_log_channel;                       lines.push(`📢 **Ad-Warn Log:** <#${ad_warn_log_channel}>`); }
+    if (ban_request_channel)           { data.ban_request_channel = ban_request_channel;                       lines.push(`🔨 **Ban Request:** <#${ban_request_channel}>`); }
+    if (blacklist_request_channel)     { data.blacklist_request_channel = blacklist_request_channel;           lines.push(`🚫 **Blacklist Request:** <#${blacklist_request_channel}>`); }
+    if (network_ban_request_channel)   { data.network_ban_request_channel = network_ban_request_channel;       lines.push(`🌐 **Network Ban Request:** <#${network_ban_request_channel}>`); }
+    if (partnership_request_channel)   { data.partnership_request_channel = partnership_request_channel;       lines.push(`🤝 **Partnership Request:** <#${partnership_request_channel}>`); }
+    if (partnership_accepted_channel)  { data.partnership_accepted_channel = partnership_accepted_channel;     lines.push(`✅ **Partnership Accepted:** <#${partnership_accepted_channel}>`); }
+    if (jail_role)                     { data.jail_role = jail_role;                                           lines.push(`🔒 **Jail Role:** <@&${jail_role}>`); }
 
     if (Object.keys(data).length === 0) {
       return utils.replyError(interaction, 'No values provided — fill in at least one option to save.');
@@ -292,6 +295,7 @@ const setupStatusCommand = {
           { name: '🚫 Blacklist Request', value: ch(cfg.blacklist_request_channel), inline: true },
           { name: '🌐 Network Ban Request', value: ch(cfg.network_ban_request_channel), inline: true },
           { name: '🤝 Partnership Request', value: ch(cfg.partnership_request_channel), inline: true },
+          { name: '✅ Partnership Accepted', value: ch(cfg.partnership_accepted_channel), inline: true },
           { name: '🔒 Jail Role', value: ro(cfg.jail_role), inline: true },
         ],
         footer: cfg.updated_at ? `Last updated: ${new Date(cfg.updated_at * 1000).toLocaleString()}` : 'Never updated',
@@ -318,6 +322,7 @@ const setupEditCommand = {
           { name: 'Blacklist Request Channel', value: 'blacklist_request_channel' },
           { name: 'Network Ban Request Channel', value: 'network_ban_request_channel' },
           { name: 'Partnership Request Channel', value: 'partnership_request_channel' },
+          { name: 'Partnership Accepted Channel', value: 'partnership_accepted_channel' },
           { name: 'Jail Role', value: 'jail_role' },
         )
     )

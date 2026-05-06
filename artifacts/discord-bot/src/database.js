@@ -17,6 +17,7 @@ try { db.exec('ALTER TABLE ad_warns ADD COLUMN deleted_message_id TEXT'); } catc
 try { db.exec('ALTER TABLE ad_warns ADD COLUMN deleted_content TEXT'); } catch { /* already exists */ }
 try { db.exec("ALTER TABLE guilds ADD COLUMN ad_channels TEXT DEFAULT '[]'"); } catch { /* already exists */ }
 try { db.exec("ALTER TABLE guilds ADD COLUMN delete_roles TEXT DEFAULT '[]'"); } catch { /* already exists */ }
+try { db.exec('ALTER TABLE guilds ADD COLUMN partnership_accepted_channel TEXT'); } catch { /* already exists */ }
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS guilds (

@@ -1,6 +1,6 @@
 'use strict';
 
-const { SlashCommandBuilder, EmbedBuilder, Colors } = require('discord.js');
+const { SlashCommandBuilder, EmbedBuilder, Colors, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 
 // ── Helper: check command permission ──────────────────────────────────────
 function checkPerm(interaction, db, utils, cmdKey) {
@@ -761,7 +761,19 @@ const partnershipRequestCmd = {
 
     const extra = serverInvite ? `Invite: ${serverInvite}` : null;
     const embed = utils.buildRequestEmbed({ type: 'partnership', moderator: interaction.user, message, imageUrl: image.url, extra });
-    await utils.sendToLogs(interaction.guild, cfg, cfg.partnership_request_channel, { embeds: [embed] });
+
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`pr_accept:${interaction.user.id}`)
+        .setLabel('✅ Accept')
+        .setStyle(ButtonStyle.Success),
+      new ButtonBuilder()
+        .setCustomId(`pr_deny:${interaction.user.id}`)
+        .setLabel('❌ Deny')
+        .setStyle(ButtonStyle.Danger),
+    );
+
+    await utils.sendToLogs(interaction.guild, cfg, cfg.partnership_request_channel, { embeds: [embed], components: [row] });
     return utils.replySuccess(interaction, 'Your partnership request has been submitted.');
   },
 };

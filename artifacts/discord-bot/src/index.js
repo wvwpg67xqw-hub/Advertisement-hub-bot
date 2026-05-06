@@ -64,6 +64,74 @@ client.once(Events.ClientReady, async (c) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  // ── Button interactions ────────────────────────────────────────────────
+  if (interaction.isButton()) {
+    const { customId, guild, member, message } = interaction;
+
+    if (customId.startsWith('pr_accept:') || customId.startsWith('pr_deny:')) {
+      // Only owner/co-owner or users with partnership_request permission may act
+      const roles = db.getGuildRoles(guild.id, 'partnership_request_roles');
+      if (!utils.hasPermission(member, roles)) {
+        return interaction.reply({ content: '❌ You do not have permission to action partnership requests.', ephemeral: true });
+      }
+
+      const isAccept = customId.startsWith('pr_accept:');
+      const requesterId = customId.split(':')[1];
+
+      if (isAccept) {
+        const cfg = db.getGuild(guild.id);
+        const acceptedChannelId = cfg?.partnership_accepted_channel;
+
+        if (!acceptedChannelId) {
+          return interaction.reply({ content: '❌ No "Partnership Accepted" channel configured. Use **/setup** `partnership_accepted` to set one.', ephemeral: true });
+        }
+
+        // Build accepted embed from the original request embed
+        const originalEmbed = message.embeds?.[0];
+        const acceptedEmbed = {
+          color: 0x57F287,
+          title: '🤝 Partnership Accepted!',
+          description: originalEmbed?.description || 'A partnership request was accepted.',
+          fields: [
+            ...(originalEmbed?.fields || []),
+            { name: '✅ Accepted By', value: `${interaction.user}`, inline: true },
+          ],
+          image: originalEmbed?.image ? { url: originalEmbed.image.url } : undefined,
+          timestamp: new Date().toISOString(),
+        };
+
+        try {
+          const acceptedCh = await guild.channels.fetch(acceptedChannelId).catch(() => null);
+          if (acceptedCh?.isTextBased()) await acceptedCh.send({ embeds: [acceptedEmbed] });
+        } catch { /* non-critical */ }
+
+        // Disable the buttons and mark accepted
+        const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+        const disabledRow = new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId('pr_accept_done').setLabel('✅ Accepted').setStyle(ButtonStyle.Success).setDisabled(true),
+          new ButtonBuilder().setCustomId('pr_deny_done').setLabel('❌ Deny').setStyle(ButtonStyle.Danger).setDisabled(true),
+        );
+        await message.edit({ components: [disabledRow] }).catch(() => {});
+        await message.delete().catch(() => {});
+
+        return interaction.reply({ content: `✅ Partnership accepted. Posted to <#${acceptedChannelId}>.`, ephemeral: true });
+      } else {
+        // Deny — disable buttons then delete
+        const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+        const disabledRow = new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId('pr_accept_done').setLabel('✅ Accept').setStyle(ButtonStyle.Success).setDisabled(true),
+          new ButtonBuilder().setCustomId('pr_deny_done').setLabel('❌ Denied').setStyle(ButtonStyle.Danger).setDisabled(true),
+        );
+        await message.edit({ components: [disabledRow] }).catch(() => {});
+        await message.delete().catch(() => {});
+
+        return interaction.reply({ content: `🗑️ Partnership request from <@${requesterId}> has been denied and removed.`, ephemeral: true });
+      }
+    }
+    return;
+  }
+
+  // ── Slash command interactions ─────────────────────────────────────────
   if (!interaction.isChatInputCommand()) return;
   if (!interaction.guildId) {
     return interaction.reply({ content: 'This bot only works in servers.', ephemeral: true }).catch(() => {});
