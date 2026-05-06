@@ -133,16 +133,19 @@ function buildWarnEmbed({ target, moderator, reason, caseId, warnCount }) {
   });
 }
 
-function buildAdWarnEmbed({ target, moderator, reason, caseId }) {
+function buildAdWarnEmbed({ target, moderator, reason, caseId, deletedMessageId, deletedContent }) {
+  const fields = [
+    { name: 'User', value: displayUser(target), inline: true },
+    { name: 'Moderator', value: displayUser(moderator), inline: true },
+    { name: 'Reason', value: reason || 'No reason provided', inline: false },
+    { name: 'Case ID', value: String(caseId || 'N/A'), inline: true },
+  ];
+  if (deletedMessageId) fields.push({ name: 'Deleted Message ID', value: `\`${deletedMessageId}\``, inline: true });
+  if (deletedContent) fields.push({ name: 'Deleted Message Content', value: deletedContent.length > 1024 ? deletedContent.slice(0, 1021) + '...' : deletedContent, inline: false });
   return buildEmbed({
     title: '📢 Advertisement Warning',
     color: Colors.Orange,
-    fields: [
-      { name: 'User', value: displayUser(target), inline: true },
-      { name: 'Moderator', value: displayUser(moderator), inline: true },
-      { name: 'Reason', value: reason || 'No reason provided', inline: false },
-      { name: 'Case ID', value: String(caseId || 'N/A'), inline: true },
-    ],
+    fields,
     footer: `Case ID: ${caseId || 'N/A'}`,
   });
 }

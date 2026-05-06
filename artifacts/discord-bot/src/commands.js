@@ -106,23 +106,65 @@ const warnLeaderboardCmd = {
 const adWarnCmd = {
   data: new SlashCommandBuilder()
     .setName('ad-warn')
-    .setDescription('Issue an advertisement warning to a user')
+    .setDescription('Issue an advertisement warning, optionally deleting the offending message or thread')
     .addUserOption(o => o.setName('user').setDescription('The user to ad-warn').setRequired(true))
-    .addStringOption(o => o.setName('reason').setDescription('Reason for the ad warning').setRequired(true)),
+    .addStringOption(o => o.setName('reason').setDescription('Reason for the ad warning').setRequired(true))
+    .addStringOption(o => o.setName('message_id').setDescription('ID of the ad message to delete and save as evidence').setRequired(false))
+    .addStringOption(o => o.setName('thread_id').setDescription('ID of the ad thread to delete and save as evidence').setRequired(false))
+    .addChannelOption(o => o.setName('channel').setDescription('Channel the message is in (defaults to current channel)').setRequired(false)),
 
   async execute(interaction, db, utils) {
     if (!checkPerm(interaction, db, utils, 'ad_warn')) return;
 
     const target = interaction.options.getUser('user');
     const reason = interaction.options.getString('reason');
-    if (!target) return utils.replyError(interaction, 'Could not find that user.');
+    const messageId = interaction.options.getString('message_id');
+    const threadId = interaction.options.getString('thread_id');
+    const channelOpt = interaction.options.getChannel('channel');
 
-    const caseId = db.addAdWarn(interaction.guildId, target.id, interaction.user.id, reason);
+    if (!target) return utils.replyError(interaction, 'Could not find that user.');
+    if (messageId && threadId) return utils.replyError(interaction, 'Provide either a `message_id` or a `thread_id`, not both.');
+
+    let deletedMessageId = null;
+    let deletedContent = null;
+
+    if (messageId) {
+      const sourceChannel = channelOpt || interaction.channel;
+      if (!sourceChannel?.messages) return utils.replyError(interaction, 'Cannot access messages in that channel.');
+      try {
+        const msg = await sourceChannel.messages.fetch(messageId);
+        deletedMessageId = msg.id;
+        const parts = [];
+        if (msg.content) parts.push(msg.content);
+        if (msg.attachments.size > 0) parts.push(`[${msg.attachments.size} attachment(s): ${msg.attachments.map(a => a.url).join(', ')}]`);
+        if (msg.embeds.length > 0) parts.push(`[${msg.embeds.length} embed(s)]`);
+        deletedContent = parts.join('\n') || '[No text content]';
+        await msg.delete();
+      } catch (err) {
+        return utils.replyError(interaction, `Could not fetch or delete message \`${messageId}\`: ${err?.message || 'Unknown error'}. Make sure the message exists in the specified channel.`);
+      }
+    }
+
+    if (threadId) {
+      try {
+        const thread = await interaction.guild.channels.fetch(threadId);
+        if (!thread) return utils.replyError(interaction, `No thread found with ID \`${threadId}\`.`);
+        deletedMessageId = thread.id;
+        const starterMsg = thread.isThread?.() ? await thread.fetchStarterMessage().catch(() => null) : null;
+        deletedContent = `Thread: **${thread.name}**` + (starterMsg?.content ? `\nOpening message: ${starterMsg.content}` : '');
+        await thread.delete('Ad warning — deleted by moderator');
+      } catch (err) {
+        return utils.replyError(interaction, `Could not fetch or delete thread \`${threadId}\`: ${err?.message || 'Unknown error'}.`);
+      }
+    }
+
+    const caseId = db.addAdWarn(interaction.guildId, target.id, interaction.user.id, reason, deletedMessageId, deletedContent);
     const cfg = db.getGuild(interaction.guildId);
-    const embed = utils.buildAdWarnEmbed({ target, moderator: interaction.user, reason, caseId });
+    const embed = utils.buildAdWarnEmbed({ target, moderator: interaction.user, reason, caseId, deletedMessageId, deletedContent });
 
     await utils.sendToLogs(interaction.guild, cfg, cfg?.ad_warn_log_channel, { embeds: [embed] });
-    return utils.replySuccess(interaction, `${target} has been issued an ad warning. Case: **${caseId}**.`);
+    const deletedNote = deletedMessageId ? ' The message/thread has been deleted and saved as evidence.' : '';
+    return utils.replySuccess(interaction, `${target} has been issued an ad warning. Case: **${caseId}**.${deletedNote}`);
   },
 };
 

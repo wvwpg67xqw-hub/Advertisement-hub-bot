@@ -12,6 +12,10 @@ const db = new DatabaseSync(path.join(DATA_DIR, 'bot.db'));
 db.exec('PRAGMA journal_mode = WAL');
 db.exec('PRAGMA foreign_keys = ON');
 
+// Migrate existing ad_warns table to add deleted message columns if missing
+try { db.exec('ALTER TABLE ad_warns ADD COLUMN deleted_message_id TEXT'); } catch { /* already exists */ }
+try { db.exec('ALTER TABLE ad_warns ADD COLUMN deleted_content TEXT'); } catch { /* already exists */ }
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS guilds (
     guild_id TEXT PRIMARY KEY,
@@ -83,6 +87,8 @@ db.exec(`
     user_id TEXT NOT NULL,
     moderator_id TEXT NOT NULL,
     reason TEXT NOT NULL,
+    deleted_message_id TEXT,
+    deleted_content TEXT,
     timestamp INTEGER DEFAULT (strftime('%s','now'))
   );
 
@@ -186,9 +192,9 @@ function getWarnLeaderboard(guildId, limit = 10) {
 }
 
 // ── Ad Warns ───────────────────────────────────────────────────────────────
-function addAdWarn(guildId, userId, moderatorId, reason) {
+function addAdWarn(guildId, userId, moderatorId, reason, deletedMessageId = null, deletedContent = null) {
   const caseId = generateCaseId();
-  db.prepare('INSERT INTO ad_warns (case_id, guild_id, user_id, moderator_id, reason) VALUES (?, ?, ?, ?, ?)').run(caseId, guildId, userId, moderatorId, reason);
+  db.prepare('INSERT INTO ad_warns (case_id, guild_id, user_id, moderator_id, reason, deleted_message_id, deleted_content) VALUES (?, ?, ?, ?, ?, ?, ?)').run(caseId, guildId, userId, moderatorId, reason, deletedMessageId, deletedContent);
   return caseId;
 }
 
