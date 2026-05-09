@@ -18,20 +18,14 @@ const setupCommands = require('./setup');
 const commands = require('./commands');
 const extraCommands = require('./extraCommands');
 
-// 🔥 CUSTOM HANDLERS
 const { injectHandlers } = require('./handlers/injectHandlers');
 
 const TOKEN = process.env.TOKEN;
 const CLIENT_ID = process.env.CLIENT_ID;
 const PORT = process.env.PORT || 3000;
 
-if (!TOKEN) {
-  console.error('[FATAL] Missing TOKEN environment variable');
-  process.exit(1);
-}
-
-if (!CLIENT_ID) {
-  console.error('[FATAL] Missing CLIENT_ID environment variable');
+if (!TOKEN || !CLIENT_ID) {
+  console.error('[FATAL] Missing env variables');
   process.exit(1);
 }
 
@@ -45,29 +39,22 @@ const MAIN_BREAK_ROLE_ID =
 const STAFF_BREAK_ROLE_ID =
   '1502596491745693758';
 
-// ── Express health server ───────────────────────────────────
+// ── EXPRESS ─────────────────────────────────────────────────
 const app = express();
 
 app.get('/', (_req, res) =>
-  res.json({
-    status: 'ok',
-    message: 'Discord bot is running'
-  })
+  res.json({ status: 'ok' })
 );
 
 app.get('/health', (_req, res) =>
-  res.json({
-    status: 'ok'
-  })
+  res.json({ status: 'ok' })
 );
 
-app.listen(PORT, '0.0.0.0', () =>
-  console.log(
-    `[Health] Server listening on port ${PORT}`
-  )
+app.listen(PORT, () =>
+  console.log(`[Health] Running on ${PORT}`)
 );
 
-// ── Discord client ──────────────────────────────────────────
+// ── CLIENT ──────────────────────────────────────────────────
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -79,20 +66,9 @@ const client = new Client({
   ],
 });
 
-// ── STORE LAST PROMO MESSAGE PER CHANNEL ────────────────────
 const lastPromoMessage = new Map();
 
-// ── PROMOTION SETTINGS ──────────────────────────────────────
-const CLOUDY_PROMOTIONS_URL =
-  'https://discord.gg/cloudy-promotions-1354147690518417449';
-
-const PROMO_PLANET_NAME =
-  'Promo Planet | Discord • Ads • YouTube • TikTok • Twitch';
-
-const PROMO_PLANET_URL =
-  'https://discord.gg/wRfGnBngTt';
-
-// ── Load commands ───────────────────────────────────────────
+// ── COMMANDS ────────────────────────────────────────────────
 client.commands = new Collection();
 
 const allCommands = [
@@ -101,386 +77,202 @@ const allCommands = [
   ...extraCommands
 ];
 
-// 🔥 INJECT CUSTOM HANDLERS
 injectHandlers(allCommands);
 
 for (const cmd of allCommands) {
-
   if (!cmd?.data?.name) continue;
-
-  client.commands.set(
-    cmd.data.name,
-    cmd
-  );
+  client.commands.set(cmd.data.name, cmd);
 }
 
-console.log(
-  `[Commands] Loaded ${client.commands.size} command(s)`
-);
-
-// ── Register commands ───────────────────────────────────────
+// ── REGISTER ────────────────────────────────────────────────
 async function registerCommands() {
 
   const rest =
     new REST({ version: '10' })
       .setToken(TOKEN);
 
-  try {
-
-    const body = allCommands
+  const body =
+    allCommands
       .filter(c => c?.data?.toJSON)
       .map(c => c.data.toJSON());
 
-    await rest.put(
-      Routes.applicationCommands(CLIENT_ID),
-      { body }
-    );
+  await rest.put(
+    Routes.applicationCommands(CLIENT_ID),
+    { body }
+  );
 
-    console.log(
-      '[Register] Slash commands registered'
-    );
-
-  } catch (err) {
-
-    console.error(
-      '[Register Error]',
-      err
-    );
-  }
+  console.log('[Slash Commands Registered]');
 }
 
-// ── Ready ───────────────────────────────────────────────────
-client.once(
-  Events.ClientReady,
-  async (c) => {
+// ── READY ───────────────────────────────────────────────────
+client.once(Events.ClientReady, async (c) => {
+  console.log(`[Bot] Logged in as ${c.user.tag}`);
+  await registerCommands();
+});
 
-    console.log(
-      `[Bot] Logged in as ${c.user.tag}`
-    );
+// ── COMMAND HANDLER ─────────────────────────────────────────
+client.on(Events.InteractionCreate, async (interaction) => {
 
-    await registerCommands();
+  if (!interaction.isChatInputCommand()) return;
+
+  const cmd =
+    client.commands.get(interaction.commandName);
+
+  if (!cmd) return;
+
+  try {
+    await cmd.execute(interaction, db, utils, client);
+  } catch (err) {
+    console.error(err);
+
+    await utils.safeReply(interaction, {
+      content: '❌ Error occurred.',
+      ephemeral: true
+    });
   }
-);
+});
 
-// ── Slash commands ──────────────────────────────────────────
-client.on(
-  Events.InteractionCreate,
-  async (interaction) => {
+// ── BREAK BUTTON SYSTEM ─────────────────────────────────────
+client.on(Events.InteractionCreate, async (interaction) => {
 
-    if (!interaction.isChatInputCommand()) return;
-    if (!interaction.guildId) return;
+  if (!interaction.isButton()) return;
 
-    const cmd =
-      client.commands.get(
-        interaction.commandName
-      );
-
-    if (!cmd) return;
+  // ================= ACCEPT BREAK =================
+  if (interaction.customId.startsWith('break_accept_')) {
 
     try {
 
-      await cmd.execute(
-        interaction,
-        db,
-        utils,
-        client
-      );
+      // NEW FORMAT:
+      // break_accept_userId_endTime
+      const parts =
+        interaction.customId.split('_');
 
-    } catch (err) {
+      const userId = parts[2];
+      const endTime = parts[3] ? Number(parts[3]) : null;
 
-      console.error(err);
+      const mainGuild =
+        client.guilds.cache.get(process.env.MAIN_GUILD_ID);
 
-      await utils.safeReply(
-        interaction,
-        {
-          content:
-            '❌ Error occurred.',
-          ephemeral: true
-        }
-      );
-    }
-  }
-);
+      const staffGuild =
+        client.guilds.cache.get(process.env.STAFF_GUILD_ID);
 
-// ── BREAK BUTTON SYSTEM ─────────────────────────────────────
-client.on(
-  Events.InteractionCreate,
-  async (interaction) => {
+      const mainMember =
+        await mainGuild.members.fetch(userId).catch(() => null);
 
-    if (!interaction.isButton()) return;
+      const staffMember =
+        await staffGuild.members.fetch(userId).catch(() => null);
 
-    // ─────────────────────────────────────────
-    // ACCEPT BREAK
-    // ─────────────────────────────────────────
-    if (
-      interaction.customId.startsWith(
-        'break_accept_'
-      )
-    ) {
-
-      const userId =
-        interaction.customId.replace(
-          'break_accept_',
-          ''
-        );
-
-      try {
-
-        // MAIN SERVER
-        const mainGuild =
-          client.guilds.cache.get(
-            process.env.MAIN_GUILD_ID
-          );
-
-        const mainMember =
-          await mainGuild.members
-            .fetch(userId)
-            .catch(() => null);
-
-        if (mainMember) {
-
-          await mainMember.roles.add(
-            MAIN_BREAK_ROLE_ID
-          );
-        }
-
-        // STAFF SERVER
-        const staffGuild =
-          client.guilds.cache.get(
-            process.env.STAFF_GUILD_ID
-          );
-
-        const staffMember =
-          await staffGuild.members
-            .fetch(userId)
-            .catch(() => null);
-
-        if (staffMember) {
-
-          const removeRoles =
-            staffMember.roles.cache.filter(
-              role =>
-                role.id !== staffGuild.id &&
-                !role.managed
-            );
-
-          await staffMember.roles.remove(
-            removeRoles
-          );
-
-          await staffMember.roles.add(
-            STAFF_BREAK_ROLE_ID
-          );
-        }
-
-        // UPDATE MESSAGE
-        const acceptedEmbed =
-          EmbedBuilder.from(
-            interaction.message.embeds[0]
-          )
-            .setColor(0x57F287)
-            .addFields({
-              name: '✅ Accepted By',
-              value: `${interaction.user}`
-            });
-
-        await interaction.update({
-          embeds: [acceptedEmbed],
-          components: []
-        });
-
-        await interaction.followUp({
-          content:
-            `✅ Break accepted for <@${userId}> by ${interaction.user}`,
-          ephemeral: false
-        });
-
-      } catch (err) {
-
-        console.error(err);
-
-        await interaction.reply({
-          content:
-            '❌ Failed to accept break.',
-          ephemeral: true
-        });
+      // MAIN SERVER ROLE
+      if (mainMember) {
+        await mainMember.roles.add(MAIN_BREAK_ROLE_ID);
       }
-    }
 
-    // ─────────────────────────────────────────
-    // DENY BREAK
-    // ─────────────────────────────────────────
-    if (
-      interaction.customId.startsWith(
-        'break_deny_'
-      )
-    ) {
+      // STAFF SERVER ROLE HANDLING
+      if (staffMember) {
 
-      const userId =
-        interaction.customId.replace(
-          'break_deny_',
-          ''
+        const removeRoles =
+          staffMember.roles.cache.filter(
+            r =>
+              r.id !== staffGuild.id &&
+              !r.managed &&
+              r.id !== STAFF_BREAK_ROLE_ID
+          );
+
+        // SAVE ROLES BEFORE REMOVAL
+        const roleIds =
+          removeRoles.map(r => r.id);
+
+        await db.saveBreakRoles(userId, roleIds);
+
+        await staffMember.roles.remove(removeRoles);
+
+        await staffMember.roles.add(STAFF_BREAK_ROLE_ID);
+      }
+
+      // STORE BREAK IN DB (FOR AUTO END)
+      if (endTime) {
+        db.db.prepare(`
+          INSERT INTO breaks (guild_id, user_id, reason, started_at, ended_at)
+          VALUES (?, ?, ?, ?, ?)
+        `).run(
+          process.env.STAFF_GUILD_ID,
+          userId,
+          'Approved break',
+          Date.now(),
+          endTime
         );
+      }
 
-      const deniedEmbed =
-        EmbedBuilder.from(
-          interaction.message.embeds[0]
-        )
-          .setColor(0xED4245)
+      const embed =
+        EmbedBuilder.from(interaction.message.embeds[0])
+          .setColor(0x57F287)
           .addFields({
-            name: '❌ Denied By',
+            name: 'Accepted By',
             value: `${interaction.user}`
           });
 
       await interaction.update({
-        embeds: [deniedEmbed],
+        embeds: [embed],
         components: []
       });
 
-      await interaction.followUp({
-        content:
-          `❌ Break denied for <@${userId}> by ${interaction.user}`,
-        ephemeral: false
-      });
+    } catch (err) {
+      console.error(err);
     }
   }
-);
 
-// ── Message tracking + auto promo ───────────────────────────
-client.on(
-  Events.MessageCreate,
-  async (message) => {
+  // ================= DENY BREAK =================
+  if (interaction.customId.startsWith('break_deny_')) {
 
-    if (
-      !message.guild ||
-      !message.author ||
-      message.author.bot
-    ) return;
+    const userId =
+      interaction.customId.replace('break_deny_', '');
 
-    // Message leaderboard
-    try {
-
-      db.incrementMessageCount(
-        message.guild.id,
-        message.author.id
-      );
-
-    } catch {}
-
-    try {
-
-      const adChannels =
-        db.getAdChannels(
-          message.guild.id
-        );
-
-      const isAdChannel =
-        adChannels.includes(
-          message.channel.id
-        ) ||
-
-        (
-          message.channel.parentId &&
-          adChannels.includes(
-            message.channel.parentId
-          )
-        );
-
-      if (!isAdChannel) return;
-
-      // DELETE OLD PROMO
-      const lastId =
-        lastPromoMessage.get(
-          message.channel.id
-        );
-
-      if (lastId) {
-
-        try {
-
-          const oldMsg =
-            await message.channel.messages.fetch(
-              lastId
-            );
-
-          if (oldMsg) {
-            await oldMsg.delete();
-          }
-
-        } catch {}
-      }
-
-      // SEND NEW PROMO
-      const sent =
-        await message.channel.send({
-
-          embeds: [{
-            color: 0x5865F2,
-
-            description:
-`📣 **Thanks for advertising, ${message.author}!**
-
-Want more members? Join **Cloudy Promotions**!
-🔗 ${CLOUDY_PROMOTIONS_URL}
-
-━━━━━━━━━━━━━━━━━━
-
-🚀 Also check out:
-**${PROMO_PLANET_NAME}**
-
-📺 YouTube Promotions
-🎵 TikTok Promotions
-🎥 Twitch Promotions
-💬 Discord Ads
-
-🔗 ${PROMO_PLANET_URL}`
-          }]
+    const embed =
+      EmbedBuilder.from(interaction.message.embeds[0])
+        .setColor(0xED4245)
+        .addFields({
+          name: 'Denied By',
+          value: `${interaction.user}`
         });
 
-      // SAVE MESSAGE ID
-      lastPromoMessage.set(
-        message.channel.id,
-        sent.id
-      );
-
-    } catch {}
+    await interaction.update({
+      embeds: [embed],
+      components: []
+    });
   }
-);
+});
 
-// ── Snipe ───────────────────────────────────────────────────
-client.on(
-  Events.MessageDelete,
-  (message) => {
+// ── MESSAGE TRACKING ────────────────────────────────────────
+client.on(Events.MessageCreate, async (message) => {
 
-    if (
-      !message.guild ||
-      !message.author ||
-      message.author.bot
-    ) return;
+  if (!message.guild || message.author.bot) return;
 
-    try {
+  try {
+    db.incrementMessageCount(
+      message.guild.id,
+      message.author.id
+    );
+  } catch {}
+});
 
-      db.setSnipe(
-        message.guild.id,
-        message.channel.id,
-        message.author.id,
-        message.content || '[No content]'
-      );
+// ── SNIPE ───────────────────────────────────────────────────
+client.on(Events.MessageDelete, (message) => {
 
-    } catch {}
-  }
-);
+  if (!message.guild || message.author?.bot) return;
 
-// ── Safety ──────────────────────────────────────────────────
-process.on(
-  'unhandledRejection',
-  console.error
-);
+  try {
+    db.setSnipe(
+      message.guild.id,
+      message.channel.id,
+      message.author?.id,
+      message.content || '[No content]'
+    );
+  } catch {}
+});
 
-process.on(
-  'uncaughtException',
-  console.error
-);
+// ── ERROR HANDLING ──────────────────────────────────────────
+process.on('unhandledRejection', console.error);
+process.on('uncaughtException', console.error);
 
-// ── Login ───────────────────────────────────────────────────
+// ── LOGIN ───────────────────────────────────────────────────
 client.login(TOKEN);

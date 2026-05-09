@@ -1,3 +1,5 @@
+'use strict';
+
 const {
   SlashCommandBuilder,
   EmbedBuilder,
@@ -6,18 +8,27 @@ const {
   ButtonStyle
 } = require('discord.js');
 
-const STAFF_GUILD_ID =
-  process.env.STAFF_GUILD_ID;
-
-// YOUR BREAK REQUEST CHANNEL
 const BREAK_REQUEST_CHANNEL_ID =
   '1502595936952516709';
 
-const MAIN_BREAK_ROLE_ID =
-  '1502596275521060884';
+const MIN_MS =
+  3 * 24 * 60 * 60 * 1000; // 3 days
 
-const STAFF_BREAK_ROLE_ID =
-  '1502596491745693758';
+// ── TIME PARSER ───────────────────────────────
+function parseTime(input) {
+  if (!input) return null;
+
+  const match = input.match(/^(\d+)(d|h)$/i);
+  if (!match) return null;
+
+  const value = parseInt(match[1]);
+  const unit = match[2].toLowerCase();
+
+  if (unit === 'd') return value * 24 * 60 * 60 * 1000;
+  if (unit === 'h') return value * 60 * 60 * 1000;
+
+  return null;
+}
 
 module.exports = [
 
@@ -27,11 +38,17 @@ module.exports = [
   {
     data: new SlashCommandBuilder()
       .setName('request-break')
-      .setDescription('Request a break')
+      .setDescription('Request a staff break')
       .addStringOption(option =>
         option
           .setName('reason')
           .setDescription('Reason for break')
+          .setRequired(true)
+      )
+      .addStringOption(option =>
+        option
+          .setName('time')
+          .setDescription('Duration (min 3d, example: 3d, 5d, 7d)')
           .setRequired(true)
       ),
 
@@ -40,40 +57,33 @@ module.exports = [
       const reason =
         interaction.options.getString('reason');
 
-      const embed = new EmbedBuilder()
-        .setColor(0x5865F2)
-        .setTitle('📩 Break Request')
-        .setDescription(
-          `### Staff Member\n` +
-          `${interaction.user}\n\n` +
+      const time =
+        interaction.options.getString('time');
 
-          `### Reason\n` +
-          `${reason}`
-        )
-        .setFooter({
-          text: `User ID: ${interaction.user.id}`
-        })
-        .setTimestamp();
+      const duration =
+        parseTime(time);
 
-      const row = new ActionRowBuilder()
-        .addComponents(
+      // ❌ invalid format
+      if (!duration) {
+        return interaction.reply({
+          content:
+            '❌ Invalid time format. Use `3d`, `5d`, `7d`.',
+          ephemeral: true
+        });
+      }
 
-          new ButtonBuilder()
-            .setCustomId(
-              `break_accept_${interaction.user.id}`
-            )
-            .setLabel('Accept')
-            .setStyle(ButtonStyle.Success),
+      // ❌ minimum 3 days
+      if (duration < MIN_MS) {
+        return interaction.reply({
+          content:
+            '❌ Minimum break is **3 days**.',
+          ephemeral: true
+        });
+      }
 
-          new ButtonBuilder()
-            .setCustomId(
-              `break_deny_${interaction.user.id}`
-            )
-            .setLabel('Deny')
-            .setStyle(ButtonStyle.Danger)
-        );
+      const endTime =
+        Date.now() + duration;
 
-      // SEND TO BREAK REQUEST CHANNEL
       const channel =
         await client.channels
           .fetch(BREAK_REQUEST_CHANNEL_ID)
@@ -87,17 +97,64 @@ module.exports = [
         });
       }
 
+      const embed =
+        new EmbedBuilder()
+          .setColor(0x5865F2)
+          .setTitle('📩 Break Request')
+          .addFields(
+            {
+              name: 'Staff Member',
+              value: `${interaction.user}`
+            },
+            {
+              name: 'Reason',
+              value: reason
+            },
+            {
+              name: 'Duration',
+              value: time
+            },
+            {
+              name: 'Ends At',
+              value: `<t:${Math.floor(endTime / 1000)}:F>`
+            }
+          )
+          .setFooter({
+            text: `User ID: ${interaction.user.id}`
+          })
+          .setTimestamp();
+
+      // IMPORTANT FORMAT:
+      // break_accept_userId_endTime
+      const row =
+        new ActionRowBuilder()
+          .addComponents(
+
+            new ButtonBuilder()
+              .setCustomId(
+                `break_accept_${interaction.user.id}_${endTime}`
+              )
+              .setLabel('Accept')
+              .setStyle(ButtonStyle.Success),
+
+            new ButtonBuilder()
+              .setCustomId(
+                `break_deny_${interaction.user.id}`
+              )
+              .setLabel('Deny')
+              .setStyle(ButtonStyle.Danger)
+          );
+
       await channel.send({
         embeds: [embed],
         components: [row]
       });
 
-      await interaction.reply({
+      return interaction.reply({
         content:
-          '✅ Your break request was submitted.',
+          '✅ Break request sent to staff.',
         ephemeral: true
       });
     }
   }
-
 ];
