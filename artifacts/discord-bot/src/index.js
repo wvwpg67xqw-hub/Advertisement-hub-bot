@@ -68,6 +68,16 @@ const client = new Client({
 // ── STORE LAST PROMO MESSAGE PER CHANNEL ───────────────────────────────────
 const lastPromoMessage = new Map();
 
+// ── PROMOTION SETTINGS ─────────────────────────────────────────────────────
+const CLOUDY_PROMOTIONS_URL =
+  'https://discord.gg/cloudy-promotions-1354147690518417449';
+
+const PROMO_PLANET_NAME =
+  'Promo Planet | Discord • Ads • YouTube • TikTok • Twitch';
+
+const PROMO_PLANET_URL =
+  'https://discord.gg/wRfGnBngTt';
+
 // ── Load commands ──────────────────────────────────────────────────────────
 client.commands = new Collection();
 
@@ -147,9 +157,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
 });
 
 // ── Message tracking + auto promo ──────────────────────────────────────────
-const CLOUDY_PROMOTIONS_URL =
-  'https://discord.gg/cloudy-promotions-1354147690518417449';
-
 client.on(Events.MessageCreate, async (message) => {
   if (!message.guild || !message.author || message.author.bot) return;
 
@@ -199,9 +206,21 @@ client.on(Events.MessageCreate, async (message) => {
         color: 0x5865F2,
         description:
 `📣 **Thanks for advertising, ${message.author}!**
-Want more members? Join **Cloudy Promotions**!
 
-🔗 ${CLOUDY_PROMOTIONS_URL}`
+Want more members? Join **Cloudy Promotions**!
+🔗 ${CLOUDY_PROMOTIONS_URL}
+
+━━━━━━━━━━━━━━━━━━
+
+🚀 Also check out:
+**${PROMO_PLANET_NAME}**
+
+📺 YouTube Promotions
+🎵 TikTok Promotions
+🎥 Twitch Promotions
+💬 Discord Ads
+
+🔗 ${PROMO_PLANET_URL}`
       }]
     });
 
