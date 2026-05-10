@@ -1,52 +1,51 @@
-const config = require("../config");
+const config = require('../config');
+const db     = require('../database');
+
+function getMainGuildIds() {
+  const envIds = (process.env.MAIN_GUILD_IDS || config.MAIN_GUILD_ID || '')
+    .split(',').map(s => s.trim()).filter(Boolean);
+  const dbIds = db.getMainGuildIds();
+  return [...new Set([...envIds, ...dbIds])];
+}
 
 async function fireUser(client, user, actorTag) {
-  // ---------------- MAIN SERVER ----------------
-  try {
-    const mainGuild = await client.guilds.fetch(config.MAIN_GUILD_ID);
+  const mainGuildIds = getMainGuildIds();
 
-    const member = await mainGuild.members
-      .fetch(user.id)
-      .catch(() => null);
+  // Remove roles in every main server
+  for (const guildId of mainGuildIds) {
+    try {
+      const guild = client.guilds.cache.get(guildId) ?? await client.guilds.fetch(guildId).catch(() => null);
+      if (!guild) continue;
 
-    if (member) {
-      // Keep ONLY protected role + managed roles
+      const member = await guild.members.fetch(user.id).catch(() => null);
+      if (!member) continue;
+
       const rolesToKeep = member.roles.cache.filter(
-        role =>
-          role.id === config.PROTECTED_ROLE_ID ||
-          role.managed
+        r => r.id === config.PROTECTED_ROLE_ID || r.managed
       );
 
       await member.roles.set(rolesToKeep);
-
-      console.log(`[FIRE] Removed roles from ${user.tag}`);
+      console.log(`[FIRE] Removed roles from ${user.tag} in ${guild.name}`);
+    } catch (err) {
+      console.error(`[FIRE] Error in guild ${guildId}:`, err.message);
     }
-  } catch (err) {
-    console.error("[FIRE] Main guild error:", err);
   }
 
-  // ---------------- STAFF SERVER ----------------
+  // Kick from staff server
   try {
-    const staffGuild = await client.guilds.fetch(
-      config.STAFF_GUILD_ID
-    );
+    const staffGuild = client.guilds.cache.get(config.STAFF_GUILD_ID)
+      ?? await client.guilds.fetch(config.STAFF_GUILD_ID).catch(() => null);
 
-    const staffMember = await staffGuild.members
-      .fetch(user.id)
-      .catch(() => null);
-
-    if (staffMember) {
-      await staffMember.kick(
-        `Fired by ${actorTag}`
-      );
-
-      console.log(`[FIRE] Kicked ${user.tag} from staff server`);
+    if (staffGuild) {
+      const staffMember = await staffGuild.members.fetch(user.id).catch(() => null);
+      if (staffMember) {
+        await staffMember.kick(`Fired by ${actorTag}`);
+        console.log(`[FIRE] Kicked ${user.tag} from staff server`);
+      }
     }
   } catch (err) {
-    console.error("[FIRE] Staff guild error:", err);
+    console.error('[FIRE] Staff guild error:', err.message);
   }
 }
 
-module.exports = {
-  fireUser,
-};
+module.exports = { fireUser };
