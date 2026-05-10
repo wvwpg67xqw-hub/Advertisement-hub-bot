@@ -1106,7 +1106,7 @@ module.exports = [
   banRequestCmd, blacklistRequestCmd, networkBanRequestCmd, partnershipRequestCmd,
   messagesCmd, messageLeaderboardCmd,
   caseInfoCmd, balanceCmd, snipeCmd,
-  currentBreaksCmd, breakCmd, breakEndCmd,
+  currentBreaksCmd, breakEndCmd,
   resetMessagesCmd, resetMessagesAllCmd,
   deleteCmd,
 ];

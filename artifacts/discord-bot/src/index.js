@@ -84,6 +84,47 @@ for (const cmd of allCommands) {
   client.commands.set(cmd.data.name, cmd);
 }
 
+// ── COMMAND SCOPES ───────────────────────────────────────────
+const MAIN_GUILD_COMMANDS = new Set([
+  // Moderation
+  'warn', 'warns', 'warn-leaderboard',
+  'ad-warn', 'remove-ad-warn',
+  'mute', 'unmute', 'ban',
+  'strike', 'strike-remove',
+  'jail', 'unjail',
+  // Requests
+  'ban-request', 'blacklist-request', 'network-ban-request', 'partnership-request',
+  // Stats / economy
+  'messages', 'message-leaderboard', 'case-info', 'balance',
+  // Utility
+  'snipe', 'current-breaks',
+  // Break system (user side)
+  'request-break', 'break-end',
+  // Cleanup
+  'delete',
+  // Setup
+  'setup', 'setup-roles-all', 'setup-roles-wizard',
+  'setup-roles', 'setup-roles-extra', 'setup-status', 'setup-edit', 'setup-ad-channel',
+]);
+
+const STAFF_GUILD_COMMANDS = new Set([
+  // Staff management
+  'fire', 'promote', 'demote-user',
+  // Internal punishment control
+  'strike-remove', 'remove-ad-warn',
+  // Database / resets
+  'reset-messages', 'reset-messages-all',
+  // Analytics / audit
+  'messages', 'message-leaderboard', 'case-info', 'warn-leaderboard',
+  // Monitoring
+  'current-breaks', 'snipe',
+  // Cleanup
+  'delete',
+  // Setup
+  'setup', 'setup-roles-all', 'setup-roles-wizard',
+  'setup-roles', 'setup-roles-extra', 'setup-status', 'setup-edit', 'setup-ad-channel',
+]);
+
 // ── REGISTER ────────────────────────────────────────────────
 async function registerCommands() {
 
@@ -91,17 +132,36 @@ async function registerCommands() {
     new REST({ version: '10' })
       .setToken(TOKEN);
 
-  const body =
-    allCommands
-      .filter(c => c?.data?.toJSON)
+  const allJson =
+    allCommands.filter(c => c?.data?.toJSON);
+
+  const mainBody =
+    allJson
+      .filter(c => MAIN_GUILD_COMMANDS.has(c.data.name))
       .map(c => c.data.toJSON());
 
+  const staffBody =
+    allJson
+      .filter(c => STAFF_GUILD_COMMANDS.has(c.data.name))
+      .map(c => c.data.toJSON());
+
+  // Clear any leftover global commands
   await rest.put(
     Routes.applicationCommands(CLIENT_ID),
-    { body }
+    { body: [] }
   );
 
-  console.log('[Slash Commands Registered]');
+  await rest.put(
+    Routes.applicationGuildCommands(CLIENT_ID, process.env.MAIN_GUILD_ID),
+    { body: mainBody }
+  );
+
+  await rest.put(
+    Routes.applicationGuildCommands(CLIENT_ID, process.env.STAFF_GUILD_ID),
+    { body: staffBody }
+  );
+
+  console.log(`[Slash Commands] Main: ${mainBody.length} | Staff: ${staffBody.length}`);
 }
 
 // ── READY ───────────────────────────────────────────────────

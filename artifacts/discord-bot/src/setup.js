@@ -9,7 +9,7 @@ const ALL_COMMANDS = [
   'ban-request', 'blacklist-request', 'network-ban-request', 'partnership-request',
   'setup-status', 'setup-edit', 'messages', 'message-leaderboard',
   'case-info', 'balance', 'snipe', 'current-breaks', 'reset-messages', 'reset-messages-all',
-  'delete',
+  'delete', 'request-break', 'break-end',
 ];
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -356,7 +356,7 @@ const COMMAND_GROUPS = {
   all:        ALL_COMMANDS,
   moderation: ['warn', 'warns', 'warn-leaderboard', 'ad-warn', 'remove-ad-warn', 'mute', 'unmute', 'ban', 'fire', 'promote', 'demote-user', 'strike', 'strike-remove', 'jail', 'unjail'],
   requests:   ['ban-request', 'blacklist-request', 'network-ban-request', 'partnership-request'],
-  utility:    ['messages', 'message-leaderboard', 'case-info', 'balance', 'snipe', 'current-breaks', 'reset-messages', 'reset-messages-all', 'delete'],
+  utility:    ['messages', 'message-leaderboard', 'case-info', 'balance', 'snipe', 'current-breaks', 'reset-messages', 'reset-messages-all', 'delete', 'request-break', 'break-end'],
   setup:      ['setup-status', 'setup-edit'],
 };
 
