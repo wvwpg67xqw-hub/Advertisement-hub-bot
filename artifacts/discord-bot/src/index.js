@@ -135,25 +135,21 @@ async function registerCommands() {
   const allJson =
     allCommands.filter(c => c?.data?.toJSON);
 
-  const mainBody =
+  // Network commands go global — available in every server the bot is in
+  const globalBody =
     allJson
       .filter(c => MAIN_GUILD_COMMANDS.has(c.data.name))
       .map(c => c.data.toJSON());
 
+  // Staff commands are locked to the staff server only
   const staffBody =
     allJson
       .filter(c => STAFF_GUILD_COMMANDS.has(c.data.name))
       .map(c => c.data.toJSON());
 
-  // Clear any leftover global commands
   await rest.put(
     Routes.applicationCommands(CLIENT_ID),
-    { body: [] }
-  );
-
-  await rest.put(
-    Routes.applicationGuildCommands(CLIENT_ID, process.env.MAIN_GUILD_ID),
-    { body: mainBody }
+    { body: globalBody }
   );
 
   await rest.put(
@@ -161,7 +157,7 @@ async function registerCommands() {
     { body: staffBody }
   );
 
-  console.log(`[Slash Commands] Main: ${mainBody.length} | Staff: ${staffBody.length}`);
+  console.log(`[Slash Commands] Global (network): ${globalBody.length} | Staff server: ${staffBody.length}`);
 }
 
 // ── READY ───────────────────────────────────────────────────
