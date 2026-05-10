@@ -21,6 +21,7 @@ db.exec('PRAGMA foreign_keys = ON');
 try { db.exec("ALTER TABLE guilds ADD COLUMN ad_channels TEXT DEFAULT '[]'"); } catch {}
 try { db.exec("ALTER TABLE ad_warns ADD COLUMN deleted_message_id TEXT"); } catch {}
 try { db.exec("ALTER TABLE ad_warns ADD COLUMN deleted_content TEXT"); } catch {}
+try { db.exec("ALTER TABLE breaks ADD COLUMN completed INTEGER DEFAULT 0"); } catch {}
 
 
 // ─────────────────────────────────────────────
@@ -147,10 +148,29 @@ function endBreak(guildId, userId) {
 }
 
 function getCurrentBreaks(guildId) {
+  const nowMs = Date.now();
   return db.prepare(`
     SELECT * FROM breaks
-    WHERE guild_id = ? AND ended_at IS NULL
-  `).all(guildId);
+    WHERE guild_id = ?
+      AND completed = 0
+      AND (ended_at IS NULL OR ended_at > ?)
+  `).all(guildId, nowMs);
+}
+
+function getExpiredBreaks() {
+  const nowMs = Date.now();
+  return db.prepare(`
+    SELECT * FROM breaks
+    WHERE ended_at IS NOT NULL
+      AND ended_at <= ?
+      AND completed = 0
+  `).all(nowMs);
+}
+
+function markBreakCompleted(id) {
+  db.prepare(`
+    UPDATE breaks SET completed = 1 WHERE id = ?
+  `).run(id);
 }
 
 
@@ -219,6 +239,8 @@ module.exports = {
   startBreak,
   endBreak,
   getCurrentBreaks,
+  getExpiredBreaks,
+  markBreakCompleted,
 
   saveBreakRoles,
   getBreakRoles,

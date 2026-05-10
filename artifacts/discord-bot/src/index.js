@@ -172,6 +172,8 @@ async function registerCommands() {
 client.once(Events.ClientReady, async (c) => {
   console.log(`[Bot] Logged in as ${c.user.tag}`);
   await registerCommands();
+  processExpiredBreaks();
+  setInterval(processExpiredBreaks, 5 * 60 * 1000);
 });
 
 // ── COMMAND HANDLER ─────────────────────────────────────────
@@ -333,6 +335,90 @@ client.on(Events.MessageDelete, (message) => {
     );
   } catch {}
 });
+
+// ── BREAK AUTO-EXPIRY ────────────────────────────────────────
+async function processExpiredBreaks() {
+  const expired = db.getExpiredBreaks();
+  if (expired.length === 0) return;
+
+  const mainGuild =
+    client.guilds.cache.get(process.env.MAIN_GUILD_ID);
+
+  const staffGuild =
+    client.guilds.cache.get(process.env.STAFF_GUILD_ID);
+
+  for (const row of expired) {
+    const { id, user_id } = row;
+
+    try {
+      // ── Remove break role from main server ──
+      if (mainGuild) {
+        const mainMember =
+          await mainGuild.members.fetch(user_id).catch(() => null);
+
+        if (mainMember) {
+          await mainMember.roles
+            .remove(MAIN_BREAK_ROLE_ID)
+            .catch(() => {});
+        }
+      }
+
+      // ── Restore saved roles in staff server ──
+      if (staffGuild) {
+        const staffMember =
+          await staffGuild.members.fetch(user_id).catch(() => null);
+
+        if (staffMember) {
+          const savedRoles = db.getBreakRoles(user_id);
+
+          if (savedRoles.length > 0) {
+            const validRoles = savedRoles.filter(
+              rid => staffGuild.roles.cache.has(rid)
+            );
+            await staffMember.roles.set(validRoles).catch(() => {});
+          } else {
+            // No saved roles — just remove the break role
+            await staffMember.roles
+              .remove(STAFF_BREAK_ROLE_ID)
+              .catch(() => {});
+          }
+        }
+      }
+
+      // ── Clean up DB ──
+      db.deleteBreakRoles(user_id);
+      db.markBreakCompleted(id);
+
+      // ── Notify user via DM ──
+      const user =
+        await client.users.fetch(user_id).catch(() => null);
+
+      if (user) {
+        await user
+          .send('☕ Your break has ended and your roles have been restored. Welcome back!')
+          .catch(() => {});
+      }
+
+      // ── Log to break request channel ──
+      const breakCh =
+        await client.channels
+          .fetch(BREAK_REQUEST_CHANNEL_ID)
+          .catch(() => null);
+
+      if (breakCh) {
+        await breakCh
+          .send(`✅ Break auto-ended for <@${user_id}> — roles restored.`)
+          .catch(() => {});
+      }
+
+      console.log(`[Break Auto-Expiry] Processed break #${id} for user ${user_id}`);
+
+    } catch (err) {
+      console.error(`[Break Auto-Expiry] Error processing break #${id}:`, err);
+    }
+  }
+}
+
 
 // ── ERROR HANDLING ──────────────────────────────────────────
 process.on('unhandledRejection', console.error);
