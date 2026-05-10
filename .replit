@@ -2,7 +2,8 @@ modules = ["web", "bash", "nodejs-22"]
 
 [deployment]
 router = "application"
-deploymentTarget = "autoscale"
+deploymentTarget = "vm"
+run = ["node", "--experimental-sqlite", "artifacts/discord-bot/src/index.js"]
 
 [deployment.postBuild]
 args = ["pnpm", "store", "prune"]
