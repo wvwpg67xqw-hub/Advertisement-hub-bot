@@ -12,7 +12,7 @@ version = "1.0.0"
 [[services]]
 name = "web"
 paths = [ "/" ]
-localPort = 20320
+localPort = 3000
 
 [services.development]
 run = "pnpm --filter @workspace/discord-bot run dev"
@@ -23,12 +23,12 @@ run = "pnpm --filter @workspace/discord-bot run dev"
 args = ["node", "--experimental-sqlite", "artifacts/discord-bot/src/index.js"]
 
 [services.production.run.env]
-PORT = "20320"
+PORT = "3000"
 NODE_ENV = "production"
 
 [services.production.health.startup]
 path = "/health"
 
 [services.env]
-PORT = "20320"
+PORT = "3000"
 BASE_PATH = "/"
