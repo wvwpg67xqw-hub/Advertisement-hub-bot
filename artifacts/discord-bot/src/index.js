@@ -147,17 +147,25 @@ async function registerCommands() {
       .filter(c => STAFF_GUILD_COMMANDS.has(c.data.name))
       .map(c => c.data.toJSON());
 
+  // Wipe old guild-specific commands from both servers (cleanup from previous registration)
+  await rest.put(
+    Routes.applicationGuildCommands(CLIENT_ID, process.env.MAIN_GUILD_ID),
+    { body: [] }
+  );
+
+  // Register global network commands
   await rest.put(
     Routes.applicationCommands(CLIENT_ID),
     { body: globalBody }
   );
 
+  // Register staff-only commands to staff server
   await rest.put(
     Routes.applicationGuildCommands(CLIENT_ID, process.env.STAFF_GUILD_ID),
     { body: staffBody }
   );
 
-  console.log(`[Slash Commands] Global (network): ${globalBody.length} | Staff server: ${staffBody.length}`);
+  console.log(`[Slash Commands] Global (network): ${globalBody.length} | Staff server: ${staffBody.length} | Old guild commands cleared`);
 }
 
 // ── READY ───────────────────────────────────────────────────
