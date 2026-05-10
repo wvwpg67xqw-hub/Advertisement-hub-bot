@@ -1,19 +1,19 @@
 'use strict';
 
 const express = require('express');
-const path    = require('path');
+const path = require('path');
 
 const STAFF_GUILD_ID = process.env.STAFF_GUILD_ID;
-const PORT           = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3000;
 
 const CHANNEL_FIELDS = [
-  { key: 'general_log_channel',          label: 'General Log Channel' },
-  { key: 'warn_log_channel',             label: 'Warn Log Channel' },
-  { key: 'ad_warn_log_channel',          label: 'Ad-Warn Log Channel' },
-  { key: 'ban_request_channel',          label: 'Ban Request Channel' },
-  { key: 'blacklist_request_channel',    label: 'Blacklist Request Channel' },
-  { key: 'network_ban_request_channel',  label: 'Network Ban Request Channel' },
-  { key: 'partnership_request_channel',  label: 'Partnership Request Channel' },
+  { key: 'general_log_channel', label: 'General Log Channel' },
+  { key: 'warn_log_channel', label: 'Warn Log Channel' },
+  { key: 'ad_warn_log_channel', label: 'Ad-Warn Log Channel' },
+  { key: 'ban_request_channel', label: 'Ban Request Channel' },
+  { key: 'blacklist_request_channel', label: 'Blacklist Request Channel' },
+  { key: 'network_ban_request_channel', label: 'Network Ban Request Channel' },
+  { key: 'partnership_request_channel', label: 'Partnership Request Channel' },
   { key: 'partnership_accepted_channel', label: 'Partnership Accepted Channel' },
 ];
 
@@ -24,86 +24,219 @@ const ROLE_FIELDS = [
 const COMMAND_GROUPS = [
   {
     name: 'Moderation',
-    commands: ['warn','warns','warn-leaderboard','ad-warn','remove-ad-warn','mute','unmute','ban','strike','strike-remove'],
+    commands: [
+      'warn',
+      'warns',
+      'warn-leaderboard',
+      'ad-warn',
+      'remove-ad-warn',
+      'mute',
+      'unmute',
+      'ban',
+      'strike',
+      'strike-remove',
+    ],
   },
-  { name: 'Jail',     commands: ['jail','unjail'] },
-  { name: 'Requests', commands: ['ban-request','blacklist-request','network-ban-request','partnership-request'] },
-  { name: 'Stats & Utility', commands: ['messages','message-leaderboard','case-info','balance','snipe','current-breaks'] },
-  { name: 'Break System',    commands: ['request-break','break-end'] },
-  { name: 'Staff Actions',   commands: ['fire','promote','demote-user','reset-messages','reset-messages-all'] },
-  { name: 'Setup',           commands: ['setup','setup-roles','setup-roles-extra','setup-status','setup-edit'] },
+  {
+    name: 'Jail',
+    commands: ['jail', 'unjail'],
+  },
+  {
+    name: 'Requests',
+    commands: [
+      'ban-request',
+      'blacklist-request',
+      'network-ban-request',
+      'partnership-request',
+    ],
+  },
+  {
+    name: 'Stats & Utility',
+    commands: [
+      'messages',
+      'message-leaderboard',
+      'case-info',
+      'balance',
+      'snipe',
+      'current-breaks',
+    ],
+  },
+  {
+    name: 'Break System',
+    commands: ['request-break', 'break-end'],
+  },
+  {
+    name: 'Staff Actions',
+    commands: [
+      'fire',
+      'promote',
+      'demote-user',
+      'reset-messages',
+      'reset-messages-all',
+    ],
+  },
+  {
+    name: 'Setup',
+    commands: [
+      'setup',
+      'setup-roles',
+      'setup-roles-extra',
+      'setup-status',
+      'setup-edit',
+    ],
+  },
 ];
 
 module.exports = function startWebServer(client, db) {
   const app = express();
 
   app.use(express.json());
-  app.use(express.static(path.join(__dirname, '..', 'public')));
 
-  // ── ROOT ─────────────────────────────────────────────────
-  app.get('/', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
-  app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+  app.use(
+    express.static(path.join(__dirname, '..', 'public'))
+  );
 
-  // ── API: ALL GUILDS ──────────────────────────────────────
-  app.get('/api/guilds', (_req, res) => {
-    const mainGuildIds = new Set([
-      ...(process.env.MAIN_GUILD_IDS || process.env.MAIN_GUILD_ID || '').split(',').map(s => s.trim()).filter(Boolean),
-      ...db.getMainGuildIds(),
-    ]);
+  // ─────────────────────────────────────────────
+  // ROOT
+  // ─────────────────────────────────────────────
 
-    const guilds = [...client.guilds.cache.values()].map(g => {
-      const cfg  = db.getGuild(g.id);
-      let type   = cfg?.type || 'network';
-      if (g.id === STAFF_GUILD_ID) type = 'staff';
-      else if (mainGuildIds.has(g.id)) type = 'main';
-
-      return {
-        id:   g.id,
-        name: g.name,
-        icon: g.icon,
-        type,
-        memberCount: g.memberCount,
-      };
-    }).sort((a, b) => {
-      const order = { staff: 0, main: 1, network: 2 };
-      return (order[a.type] ?? 3) - (order[b.type] ?? 3) || a.name.localeCompare(b.name);
-    });
-
-    res.json(guilds);
+  app.get('/', (_req, res) => {
+    res.sendFile(
+      path.join(__dirname, '..', 'public', 'index.html')
+    );
   });
 
-  // ── API: SINGLE GUILD ────────────────────────────────────
-  app.get('/api/guild/:id', async (req, res) => {
-    const { id } = req.params;
-    const botGuild = client.guilds.cache.get(id);
-    if (!botGuild) return res.status(404).json({ error: 'Bot is not in this server' });
+  app.get('/health', (_req, res) => {
+    res.json({
+      status: 'ok',
+      bot: client.user?.tag || 'offline',
+    });
+  });
 
+  // ─────────────────────────────────────────────
+  // ALL GUILDS
+  // ─────────────────────────────────────────────
+
+  app.get('/api/guilds', (_req, res) => {
     try {
-      const [channels, roles] = await Promise.all([
-        botGuild.channels.fetch(),
-        botGuild.roles.fetch(),
+      const mainGuildIds = new Set([
+        ...(process.env.MAIN_GUILD_IDS ||
+          process.env.MAIN_GUILD_ID ||
+          '')
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean),
+
+        ...db.getMainGuildIds(),
       ]);
 
+      const guilds = [...client.guilds.cache.values()]
+        .map(g => {
+          const cfg = db.getGuild(g.id);
+
+          let type = cfg?.type || 'network';
+
+          if (g.id === STAFF_GUILD_ID) {
+            type = 'staff';
+          } else if (mainGuildIds.has(g.id)) {
+            type = 'main';
+          }
+
+          return {
+            id: g.id,
+            name: g.name,
+            icon: g.iconURL?.({ size: 128 }) || null,
+            type,
+            memberCount: g.memberCount || 0,
+          };
+        })
+        .sort((a, b) => {
+          const order = {
+            staff: 0,
+            main: 1,
+            network: 2,
+          };
+
+          return (
+            (order[a.type] ?? 3) -
+              (order[b.type] ?? 3) ||
+            a.name.localeCompare(b.name)
+          );
+        });
+
+      res.json(guilds);
+    } catch (err) {
+      console.error('[API guilds]', err);
+
+      res.status(500).json({
+        error: 'Failed to fetch guilds',
+      });
+    }
+  });
+
+  // ─────────────────────────────────────────────
+  // SINGLE GUILD
+  // ─────────────────────────────────────────────
+
+  app.get('/api/guild/:id', async (req, res) => {
+    const { id } = req.params;
+
+    const guild = client.guilds.cache.get(id);
+
+    if (!guild) {
+      return res.status(404).json({
+        error: 'Bot is not in this server',
+      });
+    }
+
+    try {
+      const channels = await guild.channels.fetch();
+      const roles = await guild.roles.fetch();
+
       const textChannels = [...channels.values()]
-        .filter(c => [0, 5].includes(c.type))
-        .map(c => ({ id: c.id, name: c.name }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+        .filter(c => c && [0, 5].includes(c.type))
+        .map(c => ({
+          id: c.id,
+          name: c.name,
+        }))
+        .sort((a, b) =>
+          a.name.localeCompare(b.name)
+        );
 
       const guildRoles = [...roles.values()]
-        .filter(r => !r.managed && r.id !== botGuild.id)
-        .map(r => ({ id: r.id, name: r.name, color: r.hexColor }))
-        .sort((a, b) => b.rawPosition - a.rawPosition);
+        .filter(
+          r =>
+            r &&
+            !r.managed &&
+            r.id !== guild.id
+        )
+        .map(r => ({
+          id: r.id,
+          name: r.name,
+          color: r.hexColor,
+          position: r.rawPosition,
+        }))
+        .sort((a, b) => b.position - a.position);
 
-      const cfg = db.getGuild(id) || {};
-      const permissions = db.getGuildCommandPermissions(id);
+      const cfg =
+        db.getGuild(id) || {};
 
-      let type = cfg.type || 'network';
-      if (id === STAFF_GUILD_ID) type = 'staff';
+      const permissions =
+        db.getGuildCommandPermissions(id);
+
+      let type =
+        cfg.type || 'network';
+
+      if (id === STAFF_GUILD_ID) {
+        type = 'staff';
+      }
 
       res.json({
         id,
-        name: botGuild.name,
-        icon: botGuild.iconURL({ size: 128 }),
+        name: guild.name,
+        icon: guild.iconURL({
+          size: 128,
+        }),
         type,
         config: cfg,
         channels: textChannels,
@@ -115,44 +248,157 @@ module.exports = function startWebServer(client, db) {
       });
     } catch (err) {
       console.error('[API guild]', err);
-      res.status(500).json({ error: 'Failed to fetch guild data' });
+
+      res.status(500).json({
+        error: 'Failed to fetch guild data',
+      });
     }
   });
 
-  // ── API: SAVE CONFIG ─────────────────────────────────────
+  // ─────────────────────────────────────────────
+  // SAVE CONFIG
+  // ─────────────────────────────────────────────
+
   app.post('/api/guild/:id/config', (req, res) => {
     const { id } = req.params;
-    if (!client.guilds.cache.has(id)) return res.status(404).json({ error: 'Guild not found' });
 
-    const allowed = ['type', ...CHANNEL_FIELDS.map(f => f.key), ...ROLE_FIELDS.map(f => f.key)];
-    const data = {};
-    for (const key of allowed) {
-      if (Object.prototype.hasOwnProperty.call(req.body, key)) {
-        data[key] = req.body[key] || null;
+    if (!client.guilds.cache.has(id)) {
+      return res.status(404).json({
+        error: 'Guild not found',
+      });
+    }
+
+    try {
+      const allowed = [
+        'type',
+        ...CHANNEL_FIELDS.map(f => f.key),
+        ...ROLE_FIELDS.map(f => f.key),
+      ];
+
+      const data = {};
+
+      for (const key of allowed) {
+        if (
+          Object.prototype.hasOwnProperty.call(
+            req.body,
+            key
+          )
+        ) {
+          data[key] =
+            req.body[key] || null;
+        }
+      }
+
+      db.upsertGuild(id, data);
+
+      res.json({
+        success: true,
+      });
+    } catch (err) {
+      console.error('[SAVE CONFIG]', err);
+
+      res.status(500).json({
+        error: 'Failed to save config',
+      });
+    }
+  });
+
+  // ─────────────────────────────────────────────
+  // SAVE PERMISSIONS
+  // ─────────────────────────────────────────────
+
+  app.post(
+    '/api/guild/:id/permissions/batch',
+    (req, res) => {
+      const { id } = req.params;
+
+      if (!client.guilds.cache.has(id)) {
+        return res.status(404).json({
+          error: 'Guild not found',
+        });
+      }
+
+      try {
+        const { permissions } = req.body;
+
+        if (
+          !permissions ||
+          typeof permissions !== 'object'
+        ) {
+          return res.status(400).json({
+            error:
+              'Invalid permissions object',
+          });
+        }
+
+        for (const [
+          command,
+          roleIds,
+        ] of Object.entries(
+          permissions
+        )) {
+          const field =
+            command.replace(/-/g, '_') +
+            '_roles';
+
+          db.setGuildRoles(
+            id,
+            field,
+            Array.isArray(roleIds)
+              ? roleIds
+              : []
+          );
+        }
+
+        res.json({
+          success: true,
+        });
+      } catch (err) {
+        console.error(
+          '[SAVE PERMISSIONS]',
+          err
+        );
+
+        res.status(500).json({
+          error:
+            'Failed to save permissions',
+        });
       }
     }
+  );
 
-    db.upsertGuild(id, data);
-    res.json({ success: true });
+  // ─────────────────────────────────────────────
+  // START SERVER
+  // ─────────────────────────────────────────────
+
+  if (global.__WEB_SERVER_RUNNING__) {
+    console.log(
+      '[Dashboard] Web server already running'
+    );
+
+    return;
+  }
+
+  global.__WEB_SERVER_RUNNING__ = true;
+
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(
+      `[Dashboard] Running on port ${PORT}`
+    );
   });
 
-  // ── API: SAVE PERMISSIONS (batch) ────────────────────────
-  app.post('/api/guild/:id/permissions/batch', (req, res) => {
-    const { id } = req.params;
-    if (!client.guilds.cache.has(id)) return res.status(404).json({ error: 'Guild not found' });
-
-    const { permissions } = req.body;
-    if (!permissions || typeof permissions !== 'object') {
-      return res.status(400).json({ error: 'Invalid permissions object' });
+  server.on('error', err => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(
+        `[Dashboard] Port ${PORT} already in use`
+      );
+    } else {
+      console.error(
+        '[Dashboard] Server error:',
+        err
+      );
     }
-
-    for (const [command, roleIds] of Object.entries(permissions)) {
-      const field = command.replace(/-/g, '_') + '_roles';
-      db.setGuildRoles(id, field, Array.isArray(roleIds) ? roleIds : []);
-    }
-
-    res.json({ success: true });
   });
 
-  app.listen(PORT, () => console.log(`[Dashboard] Running on port ${PORT}`));
+  return server;
 };
