@@ -208,6 +208,9 @@ function getGuild(guildId) {
 function upsertGuild(guildId, data) {
   const fields = Object.keys(data);
   if (fields.length === 0) return;
+  if (data.type === 'staff') {
+    safeRun(`UPDATE guild_config SET type = 'network' WHERE type = 'staff' AND guild_id != ?`, [guildId]);
+  }
   const sets = fields.map(f => `${f} = ?`).join(', ');
   const values = fields.map(f => data[f]);
   safeRun(
@@ -221,6 +224,11 @@ function upsertGuild(guildId, data) {
 function getMainGuildIds() {
   const rows = safeAll(`SELECT guild_id FROM guild_config WHERE type = 'main'`);
   return rows.map(r => r.guild_id);
+}
+
+function getStaffGuildId() {
+  const row = safeGet(`SELECT guild_id FROM guild_config WHERE type = 'staff' LIMIT 1`);
+  return row ? row.guild_id : null;
 }
 
 // ─────────────────────────────────────────────
@@ -535,6 +543,7 @@ const exported = {
   getGuild,
   upsertGuild,
   getMainGuildIds,
+  getStaffGuildId,
 
   getGuildRoles,
   setGuildRoles,

@@ -3,7 +3,8 @@
 const express = require('express');
 const path = require('path');
 
-const STAFF_GUILD_ID = process.env.STAFF_GUILD_ID;
+const config = require('./config');
+function getStaffGuildId() { return config.STAFF_GUILD_ID; }
 const PORT = process.env.PORT || 3000;
 
 const CHANNEL_FIELDS = [
@@ -136,7 +137,7 @@ module.exports = function startWebServer(client, db) {
 
           let type = cfg?.type || 'network';
 
-          if (g.id === STAFF_GUILD_ID) {
+          if (g.id === getStaffGuildId()) {
             type = 'staff';
           } else if (mainGuildIds.has(g.id)) {
             type = 'main';
@@ -227,7 +228,7 @@ module.exports = function startWebServer(client, db) {
       let type =
         cfg.type || 'network';
 
-      if (id === STAFF_GUILD_ID) {
+      if (id === getStaffGuildId()) {
         type = 'staff';
       }
 

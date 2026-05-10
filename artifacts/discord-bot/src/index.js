@@ -19,6 +19,8 @@ const startWebServer = require('./webServer');
 
 const { injectHandlers } = require('./handlers/injectHandlers');
 
+const config    = require('./config');
+
 const TOKEN     = process.env.TOKEN;
 const CLIENT_ID = process.env.CLIENT_ID;
 
@@ -116,7 +118,10 @@ async function registerCommands() {
   }
 
   await rest.put(Routes.applicationCommands(CLIENT_ID), { body: globalBody });
-  await rest.put(Routes.applicationGuildCommands(CLIENT_ID, process.env.STAFF_GUILD_ID), { body: staffBody });
+  const staffGuildId = config.STAFF_GUILD_ID;
+  if (staffGuildId) {
+    await rest.put(Routes.applicationGuildCommands(CLIENT_ID, staffGuildId), { body: staffBody });
+  }
 
   console.log(`[Slash Commands] Global: ${globalBody.length} | Staff server: ${staffBody.length}`);
 }
@@ -155,7 +160,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const userId = parts[2];
       const endTime = parts[3] ? Number(parts[3]) : null;
 
-      const staffGuild = client.guilds.cache.get(process.env.STAFF_GUILD_ID);
+      const staffGuild = client.guilds.cache.get(config.STAFF_GUILD_ID);
       const staffMember = staffGuild ? await staffGuild.members.fetch(userId).catch(() => null) : null;
 
       // Add break role to ALL main guilds
@@ -182,7 +187,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         db.db.prepare(`
           INSERT INTO breaks (guild_id, user_id, reason, started_at, ended_at)
           VALUES (?, ?, ?, ?, ?)
-        `).run(process.env.STAFF_GUILD_ID, userId, 'Approved break', Date.now(), endTime);
+        `).run(config.STAFF_GUILD_ID, userId, 'Approved break', Date.now(), endTime);
       }
 
       const embed = EmbedBuilder.from(interaction.message.embeds[0])
@@ -223,7 +228,7 @@ async function processExpiredBreaks() {
   const expired = db.getExpiredBreaks();
   if (expired.length === 0) return;
 
-  const staffGuild = client.guilds.cache.get(process.env.STAFF_GUILD_ID);
+  const staffGuild = client.guilds.cache.get(config.STAFF_GUILD_ID);
   const mainGuildIds = getMainGuildIds();
 
   for (const row of expired) {

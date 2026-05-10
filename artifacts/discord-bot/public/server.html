@@ -82,31 +82,33 @@
     <div id="tab-type" class="tab-panel">
       <div class="card rounded-2xl p-5">
         <h2 class="font-semibold text-white mb-1">Server Role</h2>
-        <p class="text-gray-400 text-sm mb-6">Determines how this server is treated by the bot. The staff server is set by environment variable and cannot be changed here.</p>
+        <p class="text-gray-400 text-sm mb-6">Determines how this server is treated by the bot. Only one server can be the Staff server at a time — setting it here will automatically unset any previous one.</p>
 
         <div id="type-options" class="flex flex-col gap-3">
-          <label class="flex items-start gap-3 p-4 rounded-xl border border-gray-700 cursor-pointer hover:border-indigo-500 transition-colors" id="type-main-label">
+          <label class="flex items-start gap-3 p-4 rounded-xl border border-gray-700 cursor-pointer hover:border-indigo-500 transition-colors">
+            <input type="radio" name="guild-type" value="staff" class="mt-1 type-radio">
+            <div>
+              <div class="font-medium text-purple-300">Staff Server</div>
+              <div class="text-gray-400 text-sm">Your designated staff server. Staff-only commands (/fire, /promote, /demote-user, etc.) are registered here. Only one server can be set to this type.</div>
+            </div>
+          </label>
+          <label class="flex items-start gap-3 p-4 rounded-xl border border-gray-700 cursor-pointer hover:border-indigo-500 transition-colors">
             <input type="radio" name="guild-type" value="main" class="mt-1 type-radio">
             <div>
               <div class="font-medium text-white">Main Server</div>
-              <div class="text-gray-400 text-sm">Staff members on break get their break role added here. Fire command removes roles from this server.</div>
+              <div class="text-gray-400 text-sm">Staff members on break get their break role added here. The /fire command removes roles from this server.</div>
             </div>
           </label>
-          <label class="flex items-start gap-3 p-4 rounded-xl border border-gray-700 cursor-pointer hover:border-indigo-500 transition-colors" id="type-network-label">
+          <label class="flex items-start gap-3 p-4 rounded-xl border border-gray-700 cursor-pointer hover:border-indigo-500 transition-colors">
             <input type="radio" name="guild-type" value="network" class="mt-1 type-radio">
             <div>
               <div class="font-medium text-white">Network Server</div>
               <div class="text-gray-400 text-sm">A regular server in your network. All standard commands are available.</div>
             </div>
           </label>
-          <div id="type-staff-display" class="hidden flex items-start gap-3 p-4 rounded-xl border border-purple-500/40 bg-purple-900/10">
-            <div class="mt-1 w-4 h-4 rounded-full bg-purple-500 flex-shrink-0"></div>
-            <div>
-              <div class="font-medium text-purple-300">Staff Server</div>
-              <div class="text-gray-400 text-sm">This is your designated staff server. Staff-only commands are registered here. This is configured via the STAFF_GUILD_ID environment variable.</div>
-            </div>
-          </div>
         </div>
+
+        <div id="type-warning" class="hidden mt-4 p-3 rounded-lg bg-yellow-900/30 border border-yellow-600/40 text-yellow-300 text-sm"></div>
 
         <button id="save-type-btn" class="btn-primary mt-6 w-full">Save Server Type</button>
       </div>
@@ -273,14 +275,35 @@
     // ── Type Tab ─────────────────────────────────────────────
     function renderType() {
       const { type } = guildData;
-      if (type === 'staff') {
-        document.querySelector('[name="guild-type"]')?.closest('label')?.parentElement?.classList?.add('hidden');
-        document.getElementById('type-staff-display').classList.remove('hidden');
-        document.getElementById('save-type-btn').disabled = true;
-        document.getElementById('save-type-btn').textContent = 'Managed via environment variable';
-      } else {
-        document.querySelector(`input[name="guild-type"][value="${type}"]`).checked = true;
-      }
+      const radio = document.querySelector(`input[name="guild-type"][value="${type}"]`);
+      if (radio) radio.checked = true;
+      updateTypeLabels();
+
+      document.querySelectorAll('input[name="guild-type"]').forEach(r => {
+        r.addEventListener('change', () => {
+          updateTypeLabels();
+          const warn = document.getElementById('type-warning');
+          if (r.value === 'staff' && type !== 'staff') {
+            warn.textContent = '⚠️ Setting this as the Staff Server will remove that designation from any other server. Staff-only commands will re-register here on next bot restart.';
+            warn.classList.remove('hidden');
+          } else {
+            warn.classList.add('hidden');
+          }
+        });
+      });
+    }
+
+    function updateTypeLabels() {
+      document.querySelectorAll('input[name="guild-type"]').forEach(r => {
+        const label = r.closest('label');
+        if (r.checked) {
+          label.classList.add('border-indigo-500', 'bg-indigo-900/10');
+          label.classList.remove('border-gray-700');
+        } else {
+          label.classList.remove('border-indigo-500', 'bg-indigo-900/10');
+          label.classList.add('border-gray-700');
+        }
+      });
     }
 
     // ── Save ─────────────────────────────────────────────────
@@ -336,7 +359,13 @@
         if (!res.ok) throw new Error();
         guildData.type = val;
         renderHeader();
-        showToast('Server type saved!', 'success');
+        document.getElementById('type-warning').classList.add('hidden');
+        showToast(
+          val === 'staff'
+            ? 'Staff server set! Restart the bot to re-register staff commands here.'
+            : 'Server type saved!',
+          'success'
+        );
       } catch {
         showToast('Failed to save type', 'error');
       } finally {
