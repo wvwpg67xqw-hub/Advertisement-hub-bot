@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 
 // ─────────────────────────────────────────────
-// DATA FOLDER
+// DATA DIRECTORY
 // ─────────────────────────────────────────────
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
@@ -14,11 +14,11 @@ if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-// ─────────────────────────────────────────────
-// SINGLE DATABASE CONNECTION
-// ─────────────────────────────────────────────
-
 const DB_PATH = path.join(DATA_DIR, 'bot.db');
+
+// ─────────────────────────────────────────────
+// SINGLE DATABASE INSTANCE
+// ─────────────────────────────────────────────
 
 if (global.__BOT_DATABASE__) {
   module.exports = global.__BOT_DATABASE__;
@@ -40,9 +40,9 @@ try {
     PRAGMA temp_store = MEMORY;
   `);
 
-  console.log('[Database] SQLite initialized');
+  console.log('[Database] Connected');
 } catch (err) {
-  console.error('[Database Init Error]', err);
+  console.error('[Database Error]', err);
 }
 
 // ─────────────────────────────────────────────
@@ -51,37 +51,34 @@ try {
 
 function safeRun(query, params = []) {
   try {
-    const stmt = db.prepare(query);
-    return stmt.run(...params);
+    return db.prepare(query).run(...params);
   } catch (err) {
-    console.error('[SQLite RUN Error]', err);
+    console.error('[SQLite RUN]', err);
     return null;
   }
 }
 
 function safeGet(query, params = []) {
   try {
-    const stmt = db.prepare(query);
-    return stmt.get(...params);
+    return db.prepare(query).get(...params);
   } catch (err) {
-    console.error('[SQLite GET Error]', err);
+    console.error('[SQLite GET]', err);
     return null;
   }
 }
 
 function safeAll(query, params = []) {
   try {
-    const stmt = db.prepare(query);
-    return stmt.all(...params);
+    return db.prepare(query).all(...params);
   } catch (err) {
-    console.error('[SQLite ALL Error]', err);
+    console.error('[SQLite ALL]', err);
     return [];
   }
 }
 
-function parseJSON(val) {
+function parseJSON(value) {
   try {
-    return JSON.parse(val);
+    return JSON.parse(value);
   } catch {
     return [];
   }
@@ -94,43 +91,10 @@ function generateCaseId() {
 }
 
 // ─────────────────────────────────────────────
-// MIGRATIONS
-// ─────────────────────────────────────────────
-
-try {
-  safeRun(
-    "ALTER TABLE guilds ADD COLUMN ad_channels TEXT DEFAULT '[]'"
-  );
-} catch {}
-
-try {
-  safeRun(
-    "ALTER TABLE ad_warns ADD COLUMN deleted_message_id TEXT"
-  );
-} catch {}
-
-try {
-  safeRun(
-    "ALTER TABLE ad_warns ADD COLUMN deleted_content TEXT"
-  );
-} catch {}
-
-try {
-  safeRun(
-    "ALTER TABLE breaks ADD COLUMN completed INTEGER DEFAULT 0"
-  );
-} catch {}
-
-// ─────────────────────────────────────────────
 // TABLES
 // ─────────────────────────────────────────────
 
 db.exec(`
-CREATE TABLE IF NOT EXISTS guilds (
-  guild_id TEXT PRIMARY KEY,
-  ad_channels TEXT DEFAULT '[]'
-);
-
 CREATE TABLE IF NOT EXISTS guild_config (
   guild_id TEXT PRIMARY KEY,
   type TEXT DEFAULT 'network',
@@ -156,6 +120,11 @@ CREATE TABLE IF NOT EXISTS guild_roles (
   field TEXT,
   role_ids TEXT DEFAULT '[]',
   PRIMARY KEY (guild_id, field)
+);
+
+CREATE TABLE IF NOT EXISTS guilds (
+  guild_id TEXT PRIMARY KEY,
+  ad_channels TEXT DEFAULT '[]'
 );
 
 CREATE TABLE IF NOT EXISTS warns (
@@ -242,53 +211,60 @@ CREATE TABLE IF NOT EXISTS balance (
 `);
 
 // ─────────────────────────────────────────────
-// CONFIG FIELDS
+// MIGRATIONS
 // ─────────────────────────────────────────────
 
-const GUILD_CONFIG_FIELDS = [
-  'type',
+try {
+  safeRun(`
+    ALTER TABLE guilds
+    ADD COLUMN ad_channels TEXT DEFAULT '[]'
+  `);
+} catch {}
 
-  'general_log_channel',
-  'warn_log_channel',
-  'ad_warn_log_channel',
+try {
+  safeRun(`
+    ALTER TABLE ad_warns
+    ADD COLUMN deleted_message_id TEXT
+  `);
+} catch {}
 
-  'ban_request_channel',
-  'blacklist_request_channel',
-  'network_ban_request_channel',
+try {
+  safeRun(`
+    ALTER TABLE ad_warns
+    ADD COLUMN deleted_content TEXT
+  `);
+} catch {}
 
-  'partnership_request_channel',
-  'partnership_accepted_channel',
-
-  'jail_role',
-];
+try {
+  safeRun(`
+    ALTER TABLE breaks
+    ADD COLUMN completed INTEGER DEFAULT 0
+  `);
+} catch {}
 
 // ─────────────────────────────────────────────
 // GUILD CONFIG
 // ─────────────────────────────────────────────
 
 function getGuild(guildId) {
-  return (
-    safeGet(
-      'SELECT * FROM guild_config WHERE guild_id = ?',
-      [guildId]
-    ) || null
+  return safeGet(
+    `
+    SELECT *
+    FROM guild_config
+    WHERE guild_id = ?
+  `,
+    [guildId]
   );
 }
 
 function upsertGuild(guildId, data) {
-  const entries = Object.entries(data)
-    .filter(([k]) =>
-      GUILD_CONFIG_FIELDS.includes(k)
-    );
+  const fields = Object.keys(data);
 
-  if (!entries.length) return;
+  if (!fields.length) return;
 
-  const fields = entries.map(([k]) => k);
-  const values = entries.map(
-    ([, v]) => v ?? null
-  );
+  const values = Object.values(data);
 
-  const setClause = fields
+  const updates = fields
     .map(f => `${f} = excluded.${f}`)
     .join(', ');
 
@@ -296,17 +272,16 @@ function upsertGuild(guildId, data) {
     `
     INSERT INTO guild_config (
       guild_id,
-      ${fields.join(', ')},
-      updated_at
+      ${fields.join(', ')}
     )
     VALUES (
       ?,
-      ${fields.map(() => '?').join(', ')},
-      strftime('%s','now')
+      ${fields.map(() => '?').join(', ')}
     )
+
     ON CONFLICT(guild_id)
     DO UPDATE SET
-      ${setClause},
+      ${updates},
       updated_at = strftime('%s','now')
   `,
     [guildId, ...values]
@@ -314,9 +289,11 @@ function upsertGuild(guildId, data) {
 }
 
 function getMainGuildIds() {
-  return safeAll(
-    "SELECT guild_id FROM guild_config WHERE type = 'main'"
-  ).map(r => r.guild_id);
+  return safeAll(`
+    SELECT guild_id
+    FROM guild_config
+    WHERE type = 'main'
+  `).map(r => r.guild_id);
 }
 
 // ─────────────────────────────────────────────
@@ -328,7 +305,8 @@ function getGuildRoles(guildId, field) {
     `
     SELECT role_ids
     FROM guild_roles
-    WHERE guild_id = ? AND field = ?
+    WHERE guild_id = ?
+    AND field = ?
   `,
     [guildId, field]
   );
@@ -359,11 +337,7 @@ function setGuildRoles(
     [
       guildId,
       field,
-      JSON.stringify(
-        Array.isArray(roleIds)
-          ? roleIds
-          : []
-      ),
+      JSON.stringify(roleIds || []),
     ]
   );
 }
@@ -392,6 +366,161 @@ function getGuildCommandPermissions(
 }
 
 // ─────────────────────────────────────────────
+// BREAK SYSTEM
+// ─────────────────────────────────────────────
+
+function startBreak(
+  guildId,
+  userId,
+  reason
+) {
+  safeRun(
+    `
+    INSERT INTO breaks (
+      guild_id,
+      user_id,
+      reason
+    )
+    VALUES (?, ?, ?)
+  `,
+    [guildId, userId, reason || '']
+  );
+}
+
+function endBreak(guildId, userId) {
+  safeRun(
+    `
+    UPDATE breaks
+    SET ended_at = strftime('%s','now')
+    WHERE guild_id = ?
+    AND user_id = ?
+    AND ended_at IS NULL
+    AND completed = 0
+  `,
+    [guildId, userId]
+  );
+}
+
+function getCurrentBreaks(guildId) {
+  return safeAll(
+    `
+    SELECT *
+    FROM breaks
+    WHERE guild_id = ?
+    AND completed = 0
+    AND ended_at IS NULL
+  `,
+    [guildId]
+  );
+}
+
+function getExpiredBreaks() {
+  return safeAll(
+    `
+    SELECT *
+    FROM breaks
+    WHERE completed = 0
+    AND ended_at IS NOT NULL
+    AND ended_at <= ?
+  `,
+    [Math.floor(Date.now() / 1000)]
+  );
+}
+
+function markBreakCompleted(id) {
+  safeRun(
+    `
+    UPDATE breaks
+    SET completed = 1
+    WHERE id = ?
+  `,
+    [id]
+  );
+}
+
+// ─────────────────────────────────────────────
+// MESSAGE COUNTS
+// ─────────────────────────────────────────────
+
+function incrementMessageCount(
+  guildId,
+  userId
+) {
+  safeRun(
+    `
+    INSERT INTO message_counts (
+      guild_id,
+      user_id,
+      count
+    )
+    VALUES (?, ?, 1)
+
+    ON CONFLICT(guild_id, user_id)
+    DO UPDATE SET
+      count = count + 1
+  `,
+    [guildId, userId]
+  );
+}
+
+function getMessageCount(
+  guildId,
+  userId
+) {
+  const row = safeGet(
+    `
+    SELECT count
+    FROM message_counts
+    WHERE guild_id = ?
+    AND user_id = ?
+  `,
+    [guildId, userId]
+  );
+
+  return row?.count || 0;
+}
+
+// ─────────────────────────────────────────────
+// SNIPE
+// ─────────────────────────────────────────────
+
+function setSnipe(
+  guildId,
+  channelId,
+  userId,
+  content
+) {
+  safeRun(
+    `
+    INSERT OR REPLACE INTO snipe_cache
+    VALUES (?, ?, ?, ?, ?)
+  `,
+    [
+      guildId,
+      channelId,
+      userId,
+      content,
+      Math.floor(Date.now() / 1000),
+    ]
+  );
+}
+
+function getSnipe(
+  guildId,
+  channelId
+) {
+  return safeGet(
+    `
+    SELECT *
+    FROM snipe_cache
+    WHERE guild_id = ?
+    AND channel_id = ?
+  `,
+    [guildId, channelId]
+  );
+}
+
+// ─────────────────────────────────────────────
 // EXPORTS
 // ─────────────────────────────────────────────
 
@@ -412,6 +541,18 @@ const exported = {
   getGuildRoles,
   setGuildRoles,
   getGuildCommandPermissions,
+
+  startBreak,
+  endBreak,
+  getCurrentBreaks,
+  getExpiredBreaks,
+  markBreakCompleted,
+
+  incrementMessageCount,
+  getMessageCount,
+
+  setSnipe,
+  getSnipe,
 };
 
 global.__BOT_DATABASE__ = exported;
